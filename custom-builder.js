@@ -651,11 +651,14 @@ function renderTypeBadges(typesArray) {
 
 function getBestDesc(textEntry) {
   if (!textEntry || typeof textEntry !== 'object') return '';
-  if (textEntry.shortDesc) return textEntry.shortDesc;
-  if (textEntry.desc) return textEntry.desc;
-  const fallbackKey = Object.keys(textEntry).find(k => k.toLowerCase().includes('desc') && typeof textEntry[k] === 'string');
+  if (typeof textEntry.shortDesc === 'string' && textEntry.shortDesc) return textEntry.shortDesc;
+  if (typeof textEntry.desc === 'string' && textEntry.desc) return textEntry.desc;
+  const fallbackKey = Object.keys(textEntry).find(
+    k => k.toLowerCase().includes('desc') && typeof textEntry[k] === 'string' && textEntry[k]
+  );
   return fallbackKey ? textEntry[fallbackKey] : '';
 }
+
 
 function setDescBox(box, text) {
   if (!box) return;
