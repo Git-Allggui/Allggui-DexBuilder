@@ -471,40 +471,83 @@ async function loadMovesText() {
   }
 }
 
+function injectDataScriptWithTimeout(relativePath, timeoutMs = 4500) {
+  return new Promise(resolve => {
+    window.exports = window;
+    const s = document.createElement('script');
+    s.src = 'https://play.' + 'pokemonshowdown.com' + '/data/' + relativePath;
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    s.onload = () => finish(true);
+    s.onerror = () => finish(false);
+    document.head.appendChild(s);
+  });
+}
+
 async function loadAllShowdownScripts() {
-  const files = ['pokedex.js', 'abilities.js', 'moves.js', 'items.js', 'text.js', 'text/abilities.js', 'text/items.js'];
-  for (const f of files) {
-    await injectDataScript(f);
-  }
-  await loadMovesText();
+  const files = [
+    'pokedex.js', 'abilities.js', 'moves.js', 'items.js',
+    'text.js', 'text/abilities.js', 'text/items.js'
+  ];
+
+  await Promise.allSettled([
+    ...files.map(f => injectDataScriptWithTimeout(f)),
+    loadMovesText()
+  ]);
 
   if (window.BattlePokedex) {
     pokedexData = window.BattlePokedex;
-    const names = Object.values(window.BattlePokedex).filter(p => p && p.num > 0 && p.name).map(p => p.name).sort();
+    const names = Object.values(window.BattlePokedex)
+      .filter(p => p && p.num > 0 && p.name)
+      .map(p => p.name)
+      .sort();
     fillDatalist('speciesList', names);
   }
   if (normalizeDraftBlockedKeys()) saveDraftSession();
+
   if (window.BattleAbilities) {
-    const abNames = Object.values(window.BattleAbilities).filter(a => a && a.name && a.name !== 'No Ability').map(a => a.name).sort();
+    const abNames = Object.values(window.BattleAbilities)
+      .filter(a => a && a.name && a.name !== 'No Ability')
+      .map(a => a.name)
+      .sort();
     fillDatalist('abilitiesList', abNames);
   }
   if (normalizeDraftBlockedKeys()) saveDraftSession();
+
   if (window.BattleMovedex) {
-    const moveNames = Object.values(window.BattleMovedex).filter(m => m && m.name && !m.isNonstandard).map(m => m.name).sort();
+    const moveNames = Object.values(window.BattleMovedex)
+      .filter(m => m && m.name && !m.isNonstandard)
+      .map(m => m.name)
+      .sort();
     fillDatalist('movesList', moveNames);
   }
   if (window.BattleItems) {
-    const itemNames = Object.values(window.BattleItems).filter(i => i && i.name).map(i => i.name).sort();
+    const itemNames = Object.values(window.BattleItems)
+      .filter(i => i && i.name)
+      .map(i => i.name)
+      .sort();
     fillDatalist('itemsList', itemNames);
   }
 
-  if (team[activeSlot]) {
+    const refreshDescriptions = () => {
+    if (!team[activeSlot]) return;
     updateAbilityDescription(team[activeSlot].ability);
     updateItemDescription(team[activeSlot].item);
     applyMoveTypeStyles();
     renderMoveDetails();
-  }
+  };
+
+  refreshDescriptions();
+  loadMovesText().then(refreshDescriptions);
+
 }
+
 
 function onSpeciesChange() {
   const name = document.getElementById('speciesInput').value.trim();
@@ -631,8 +674,12 @@ function updateAbilityDescription(abilityName) {
     setDescBox(box, '');
     return;
   }
-  const key = abilityName.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const entry = (window.AbilitiesText && window.AbilitiesText[key]) || (window.BattleText && window.BattleText[key]) || {};
+  const key = dexId(abilityName);
+  const entry =
+    (window.AbilitiesText && window.AbilitiesText[key]) ||
+    (window.BattleText && window.BattleText[key]) ||
+    (window.BattleAbilities && window.BattleAbilities[key]) ||
+    {};
   const desc = getBestDesc(entry);
   setDescBox(box, desc ? '⚡ ' + desc : '');
 }
@@ -647,10 +694,10 @@ function updateItemDescription(itemName) {
     return;
   }
 
-  const key = itemName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const key = dexId(itemName);
+  const item = window.BattleItems && window.BattleItems[key];
 
   if (spriteEl) {
-    const item = window.BattleItems && window.BattleItems[key];
     const spritenum = item && item.spritenum;
     if (typeof spritenum === 'number') {
       const x = -(spritenum % 16) * 24;
@@ -663,7 +710,11 @@ function updateItemDescription(itemName) {
     }
   }
 
-  const entry = (window.ItemsText && window.ItemsText[key]) || (window.BattleText && window.BattleText[key]) || {};
+  const entry =
+    (window.ItemsText && window.ItemsText[key]) ||
+    (window.BattleText && window.BattleText[key]) ||
+    item ||
+    {};
   const desc = getBestDesc(entry);
   setDescBox(box, desc ? '🎒 ' + desc : '');
 }
