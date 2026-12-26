@@ -678,12 +678,13 @@ function updateAbilityDescription(abilityName) {
     return;
   }
   const key = dexId(abilityName);
+  const abObj = window.BattleAbilities && window.BattleAbilities[key];
   const entry =
     (window.AbilitiesText && window.AbilitiesText[key]) ||
     (window.BattleText && window.BattleText[key]) ||
-    (window.BattleAbilities && window.BattleAbilities[key]) ||
+    abObj ||
     {};
-  const desc = getBestDesc(entry);
+  const desc = getBestDesc(entry) || (abObj && abObj.name ? 'Habilidade: ' + abObj.name : '');
   setDescBox(box, desc ? '⚡ ' + desc : '');
 }
 
