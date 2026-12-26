@@ -380,6 +380,28 @@ async function loadMovesText() {
   return false;
 }
 
+async function loadTextTableFromCdn(fileName, exportNames, windowKeys) {
+  if (windowKeys.some(k => window[k] && typeof window[k] === 'object')) return;
+  const urls = [
+    `https://cdn.jsdelivr.net/npm/pokemon-showdown/dist/data/text/${fileName}`,
+    `https://unpkg.com/pokemon-showdown/dist/data/text/${fileName}`
+  ];
+  for (const url of urls) {
+    try {
+      const src = await fetch(url).then(res => (res.ok ? res.text() : ''));
+      if (!src) continue;
+      const module = { exports: {} };
+      const runner = new Function('module', 'exports', 'require', src + '\nreturn module.exports;');
+      const exported = runner(module, module.exports, () => ({})) || {};
+      const table = exportNames.map(n => exported[n] || module.exports[n]).find(t => t && typeof t === 'object');
+      if (table) {
+        windowKeys.forEach(k => { window[k] = table; });
+        return;
+      }
+    } catch (e) {}
+  }
+}
+
 function textTableReady(name) {
   const table = window[name];
   return Boolean(table && typeof table === 'object' && Object.keys(table).length);
@@ -1556,3 +1578,13 @@ function init() {
 }
 
 init();
+
+Promise.allSettled([
+  loadTextTableFromCdn('abilities.js', ['AbilitiesText'], ['AbilitiesText']),
+  loadTextTableFromCdn('items.js', ['ItemsText'], ['ItemsText']),
+  loadTextTableFromCdn('moves.js', ['MovesText', 'BattleMovedexText'], ['MovesText', 'BattleMovedexText'])
+]).then(() => {
+  if (typeof render === 'function') render();
+  if (typeof renderAll === 'function') renderAll();
+  if (typeof updateDescriptions === 'function') updateDescriptions();
+});
