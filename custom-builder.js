@@ -451,6 +451,7 @@ function injectDataScript(relativePath) {
 async function loadMovesText() {
   if (window.MovesText || window.BattleMovedexText) return;
   const urls = [
+    'https://play.pokemonshowdown.com/data/text/moves.js',
     'https://cdn.jsdelivr.net/npm/pokemon-showdown/dist/data/text/moves.js',
     'https://unpkg.com/pokemon-showdown/dist/data/text/moves.js'
   ];
@@ -470,84 +471,71 @@ async function loadMovesText() {
   }
 }
 
-
-function injectDataScriptWithTimeout(relativePath, timeoutMs = 4500) {
-  return new Promise(resolve => {
-    window.exports = window;
-    const s = document.createElement('script');
-    s.src = 'https://play.' + 'pokemonshowdown.com' + '/data/' + relativePath;
-    let done = false;
-    const finish = (ok) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      resolve(ok);
-    };
-    const timer = setTimeout(() => finish(false), timeoutMs);
-    s.onload = () => finish(true);
-    s.onerror = () => finish(false);
-    document.head.appendChild(s);
-  });
-}
-
 async function loadAllShowdownScripts() {
-  const files = [
-    'pokedex.js', 'abilities.js', 'moves.js', 'items.js',
-    'text.js', 'text/abilities.js', 'text/items.js'
-  ];
-
-  await Promise.allSettled([
-    ...files.map(f => injectDataScriptWithTimeout(f)),
-    loadMovesText()
-  ]);
+  const files = ['pokedex.js', 'abilities.js', 'moves.js', 'items.js', 'text.js', 'text/abilities.js', 'text/items.js'];
+  for (const f of files) {
+    await injectDataScript(f);
+  }
+  await loadMovesText();
 
   if (window.BattlePokedex) {
     pokedexData = window.BattlePokedex;
-    const names = Object.values(window.BattlePokedex)
-      .filter(p => p && p.num > 0 && p.name)
-      .map(p => p.name)
-      .sort();
+    const names = Object.values(window.BattlePokedex).filter(p => p && p.num > 0 && p.name).map(p => p.name).sort();
     fillDatalist('speciesList', names);
   }
   if (normalizeDraftBlockedKeys()) saveDraftSession();
-
   if (window.BattleAbilities) {
-    const abNames = Object.values(window.BattleAbilities)
-      .filter(a => a && a.name && a.name !== 'No Ability')
-      .map(a => a.name)
-      .sort();
+    const abNames = Object.values(window.BattleAbilities).filter(a => a && a.name && a.name !== 'No Ability').map(a => a.name).sort();
     fillDatalist('abilitiesList', abNames);
   }
   if (normalizeDraftBlockedKeys()) saveDraftSession();
-
   if (window.BattleMovedex) {
-    const moveNames = Object.values(window.BattleMovedex)
-      .filter(m => m && m.name && !m.isNonstandard)
-      .map(m => m.name)
-      .sort();
+    const moveNames = Object.values(window.BattleMovedex).filter(m => m && m.name && !m.isNonstandard).map(m => m.name).sort();
     fillDatalist('movesList', moveNames);
   }
   if (window.BattleItems) {
-    const itemNames = Object.values(window.BattleItems)
-      .filter(i => i && i.name)
-      .map(i => i.name)
-      .sort();
+    const itemNames = Object.values(window.BattleItems).filter(i => i && i.name).map(i => i.name).sort();
     fillDatalist('itemsList', itemNames);
   }
 
-    const refreshDescriptions = () => {
-    if (!team[activeSlot]) return;
+  if (team[activeSlot]) {
     updateAbilityDescription(team[activeSlot].ability);
     updateItemDescription(team[activeSlot].item);
     applyMoveTypeStyles();
     renderMoveDetails();
-  };
+  }
 
-  refreshDescriptions();
-  loadMovesText().then(refreshDescriptions);
+    Promise.allSettled([
+    loadTextTableFromCdn('abilities.js', ['AbilitiesText'], ['AbilitiesText']),
+    loadTextTableFromCdn('items.js', ['ItemsText'], ['ItemsText']),
+    loadTextTableFromCdn('moves.js', ['MovesText', 'BattleMovedexText'], ['MovesText', 'BattleMovedexText'])
+  ]).then(() => {
+    if (typeof refreshDescriptions === 'function') refreshDescriptions();
+  });
 
 }
 
+async function loadTextTableFromCdn(fileName, exportNames, windowKeys) {
+  if (windowKeys.some(k => window[k] && typeof window[k] === 'object')) return;
+  const urls = [
+    `https://cdn.jsdelivr.net/npm/pokemon-showdown/dist/data/text/${fileName}`,
+    `https://unpkg.com/pokemon-showdown/dist/data/text/${fileName}`
+  ];
+  for (const url of urls) {
+    try {
+      const src = await fetch(url).then(res => (res.ok ? res.text() : ''));
+      if (!src) continue;
+      const module = { exports: {} };
+      const runner = new Function('module', 'exports', 'require', src + '\nreturn module.exports;');
+      const exported = runner(module, module.exports, () => ({})) || {};
+      const table = exportNames.map(n => exported[n] || module.exports[n]).find(t => t && typeof t === 'object');
+      if (table) {
+        windowKeys.forEach(k => { window[k] = table; });
+        return;
+      }
+    } catch (e) {}
+  }
+}
 
 function onSpeciesChange() {
   const name = document.getElementById('speciesInput').value.trim();
@@ -651,14 +639,11 @@ function renderTypeBadges(typesArray) {
 
 function getBestDesc(textEntry) {
   if (!textEntry || typeof textEntry !== 'object') return '';
-  if (typeof textEntry.shortDesc === 'string' && textEntry.shortDesc) return textEntry.shortDesc;
-  if (typeof textEntry.desc === 'string' && textEntry.desc) return textEntry.desc;
-  const fallbackKey = Object.keys(textEntry).find(
-    k => k.toLowerCase().includes('desc') && typeof textEntry[k] === 'string' && textEntry[k]
-  );
+  if (textEntry.shortDesc) return textEntry.shortDesc;
+  if (textEntry.desc) return textEntry.desc;
+  const fallbackKey = Object.keys(textEntry).find(k => k.toLowerCase().includes('desc') && typeof textEntry[k] === 'string');
   return fallbackKey ? textEntry[fallbackKey] : '';
 }
-
 
 function setDescBox(box, text) {
   if (!box) return;
@@ -677,14 +662,9 @@ function updateAbilityDescription(abilityName) {
     setDescBox(box, '');
     return;
   }
-  const key = dexId(abilityName);
-  const abObj = window.BattleAbilities && window.BattleAbilities[key];
-  const entry =
-    (window.AbilitiesText && window.AbilitiesText[key]) ||
-    (window.BattleText && window.BattleText[key]) ||
-    abObj ||
-    {};
-  const desc = getBestDesc(entry) || (abObj && abObj.name ? 'Habilidade: ' + abObj.name : '');
+  const key = abilityName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const entry = (window.AbilitiesText && window.AbilitiesText[key]) || (window.BattleText && window.BattleText[key]) || {};
+  const desc = getBestDesc(entry);
   setDescBox(box, desc ? '⚡ ' + desc : '');
 }
 
@@ -698,10 +678,10 @@ function updateItemDescription(itemName) {
     return;
   }
 
-  const key = dexId(itemName);
-  const item = window.BattleItems && window.BattleItems[key];
+  const key = itemName.toLowerCase().replace(/[^a-z0-9]/g, '');
 
   if (spriteEl) {
+    const item = window.BattleItems && window.BattleItems[key];
     const spritenum = item && item.spritenum;
     if (typeof spritenum === 'number') {
       const x = -(spritenum % 16) * 24;
@@ -714,11 +694,7 @@ function updateItemDescription(itemName) {
     }
   }
 
-  const entry =
-    (window.ItemsText && window.ItemsText[key]) ||
-    (window.BattleText && window.BattleText[key]) ||
-    item ||
-    {};
+  const entry = (window.ItemsText && window.ItemsText[key]) || (window.BattleText && window.BattleText[key]) || {};
   const desc = getBestDesc(entry);
   setDescBox(box, desc ? '🎒 ' + desc : '');
 }
