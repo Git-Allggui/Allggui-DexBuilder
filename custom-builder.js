@@ -451,7 +451,6 @@ function injectDataScript(relativePath) {
 async function loadMovesText() {
   if (window.MovesText || window.BattleMovedexText) return;
   const urls = [
-    'https://play.pokemonshowdown.com/data/text/moves.js',
     'https://cdn.jsdelivr.net/npm/pokemon-showdown/dist/data/text/moves.js',
     'https://unpkg.com/pokemon-showdown/dist/data/text/moves.js'
   ];
@@ -470,6 +469,7 @@ async function loadMovesText() {
     } catch (e) {}
   }
 }
+
 
 function injectDataScriptWithTimeout(relativePath, timeoutMs = 4500) {
   return new Promise(resolve => {
