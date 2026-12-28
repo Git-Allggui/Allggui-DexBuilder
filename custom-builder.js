@@ -510,7 +510,13 @@ async function loadAllShowdownScripts() {
     loadTextTableFromCdn('items.js', ['ItemsText'], ['ItemsText']),
     loadTextTableFromCdn('moves.js', ['MovesText', 'BattleMovedexText'], ['MovesText', 'BattleMovedexText'])
   ]).then(() => {
-    if (typeof refreshDescriptions === 'function') refreshDescriptions();
+    if (team[activeSlot]) {
+      updateAbilityDescription(team[activeSlot].ability);
+      updateItemDescription(team[activeSlot].item);
+      applyMoveTypeStyles();
+      renderMoveDetails();
+}
+
   });
 
 }

@@ -452,7 +452,10 @@ function loadClassicScript(src) {
 
 async function ensureLocalDescriptionTables() {
   if (textTableReady('AbilitiesText') && textTableReady('ItemsText')) return true;
-  await loadClassicScript('descriptions.js');
+  await Promise.allSettled([
+  loadTextTableFromCdn('abilities.js', ['AbilitiesText'], ['AbilitiesText']),
+  loadTextTableFromCdn('items.js', ['ItemsText'], ['ItemsText'])
+]);
   return textTableReady('AbilitiesText') && textTableReady('ItemsText');
 }
 
