@@ -4,6 +4,10 @@ const TEAM_HISTORY_KEY = 'twfTeamHistoryV1';
 const SLOT_COUNT = 6;
 const HISTORY_TEAM_SIZE = 10;
 const SIDES = ['ally', 'enemy'];
+const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+const STAT_SUFFIX = { hp: 'Hp', atk: 'Atk', def: 'Def', spa: 'Spa', spd: 'Spd', spe: 'Spe' };
+const STATUS_VALUES = ['', 'BRN', 'PAR', 'PSN', 'TOX', 'SLP', 'FRZ'];
+const BASE_STAT_MAX = 255;
 const QUESTION_SPRITE = 'https://play.pokemonshowdown.com/sprites/gen5/0.png';
 const TYPE_SHORT = {
   Normal: 'No', Fire: 'Fi', Water: 'Wa', Electric: 'El', Grass: 'Gr', Ice: 'Ic',
@@ -27,27 +31,111 @@ let selectedHistoryId = '';
 let pendingImport = null;
 let state = emptyState();
 
+function clampLevel(value) {
+  const n = parseInt(value, 10);
+  if (!Number.isFinite(n)) return 50;
+  return Math.max(1, Math.min(100, n));
+}
+
+function emptyStats() {
+  return { hp: null, atk: null, def: null, spa: null, spd: null, spe: null };
+}
+
+function cloneStats(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const next = emptyStats();
+  STAT_KEYS.forEach(k => {
+    const n = Number(src[k]);
+    next[k] = Number.isFinite(n) && n > 0 ? Math.min(BASE_STAT_MAX, Math.round(n)) : null;
+  });
+  return next;
+}
+
+
+function hasAnyStat(stats) {
+  return STAT_KEYS.some(k => Number.isFinite(stats && stats[k]) && stats[k] > 0);
+}
+
+function calcLv50Stats(baseStats) {
+  if (!baseStats || typeof baseStats !== 'object') return emptyStats();
+  const calcOther = base => {
+    const b = Number(base);
+    if (!Number.isFinite(b) || b <= 0) return null;
+    return Math.floor((2 * b * 50) / 100) + 5;
+  };
+  const hpBase = Number(baseStats.hp);
+  return {
+    hp: Number.isFinite(hpBase) && hpBase > 0 ? Math.floor((2 * hpBase * 50) / 100) + 60 : null,
+    atk: calcOther(baseStats.atk),
+    def: calcOther(baseStats.def),
+    spa: calcOther(baseStats.spa),
+    spd: calcOther(baseStats.spd),
+    spe: calcOther(baseStats.spe)
+  };
+}
+
+function calcLv50StatsWithEvs(baseStats, evs, level = 50) {
+  if (!baseStats || typeof baseStats !== 'object') return emptyStats();
+  const ev = evs && typeof evs === 'object' ? evs : {};
+  const lv = clampLevel(level);
+  const calcOther = (base, evVal) => {
+    const b = Number(base);
+    if (!Number.isFinite(b) || b <= 0) return null;
+    const e = Math.max(0, Math.min(252, Number(evVal) || 0));
+    return Math.floor(((2 * b + Math.floor(e / 4)) * lv) / 100) + 5;
+  };
+  const hpBase = Number(baseStats.hp);
+  const hpEv = Math.max(0, Math.min(252, Number(ev.hp) || 0));
+  return {
+    hp: Number.isFinite(hpBase) && hpBase > 0 ? Math.floor(((2 * hpBase + Math.floor(hpEv / 4)) * lv) / 100) + lv + 10 : null,
+    atk: calcOther(baseStats.atk, ev.atk),
+    def: calcOther(baseStats.def, ev.def),
+    spa: calcOther(baseStats.spa, ev.spa),
+    spd: calcOther(baseStats.spd, ev.spd),
+    spe: calcOther(baseStats.spe, ev.spe)
+  };
+}
+
 function emptySlot() {
   return {
     species: '',
     type1: '',
     type2: '',
+    tera: '',
+    teraActive: false,
+    status: '',
+    level: 50,
+    evsSpe: 0,
+    natureMod: 1,
+    stats: emptyStats(),
     ability: '',
     item: '',
     moves: ['', '', '', ''],
     notes: '',
-    shiny: false
+    shiny: false,
+    manualStats: false
   };
 }
+
 
 function cloneSlot(slot) {
   const src = slot && typeof slot === 'object' ? slot : {};
   const moves = Array.isArray(src.moves) ? src.moves.slice(0, 4) : [];
   while (moves.length < 4) moves.push('');
+  const nat = Number(src.natureMod);
   return {
+    shiny: Boolean(src.shiny),
+    manualStats: Boolean(src.manualStats),
     species: String(src.species || ''),
     type1: TYPES.includes(src.type1) ? src.type1 : '',
     type2: TYPES.includes(src.type2) ? src.type2 : '',
+    tera: TYPES.includes(src.tera) ? src.tera : '',
+    teraActive: Boolean(src.teraActive),
+    status: STATUS_VALUES.includes(src.status) ? src.status : '',
+    level: clampLevel(src.level),
+    evsSpe: Math.max(0, Math.min(252, Number(src.evsSpe) || 0)),
+    natureMod: (nat === 0.9 || nat === 1.1) ? nat : 1,
+    stats: cloneStats(src.stats),
     ability: String(src.ability || ''),
     item: String(src.item || ''),
     moves: moves.map(move => String(move || '')),
@@ -58,10 +146,11 @@ function cloneSlot(slot) {
 
 function emptyState() {
   return {
-    version: 1,
+    version: 3,
     activeSlot: { ally: 0, enemy: 0 },
     ally: Array.from({ length: SLOT_COUNT }, emptySlot),
     enemy: Array.from({ length: SLOT_COUNT }, emptySlot),
+    speedMarks: {},
     draft: {
       ally: emptySlot(),
       enemy: emptySlot()
@@ -86,6 +175,11 @@ function normalizeState(raw) {
     const draftSrc = raw.draft && raw.draft[side] ? raw.draft[side] : next[side][next.activeSlot[side]];
     next.draft[side] = cloneSlot(draftSrc);
   });
+  if (raw.speedMarks && typeof raw.speedMarks === 'object') {
+    Object.entries(raw.speedMarks).forEach(([key, val]) => {
+      if (val === 'faster' || val === 'slower') next.speedMarks[key] = val;
+    });
+  }
   return next;
 }
 
@@ -179,31 +273,114 @@ function sideEl(side, suffix) {
   return document.getElementById(side + suffix);
 }
 
+function readStatsFromDom(side) {
+  const stats = emptyStats();
+  STAT_KEYS.forEach(k => {
+    const el = sideEl(side, 'Stat' + STAT_SUFFIX[k]);
+    if (!el) return;
+    const raw = String(el.value || '').trim();
+    if (!raw) {
+      stats[k] = null;
+      return;
+    }
+    const n = parseInt(raw, 10);
+    if (!Number.isFinite(n) || n <= 0) {
+      stats[k] = null;
+      return;
+    }
+    const clamped = Math.min(BASE_STAT_MAX, n);
+    stats[k] = clamped;
+    if (String(clamped) !== raw) el.value = String(clamped);
+  });
+  return stats;
+}
+
+function writeStatsToDom(side, stats) {
+  const data = cloneStats(stats);
+  STAT_KEYS.forEach(k => {
+    const el = sideEl(side, 'Stat' + STAT_SUFFIX[k]);
+    if (!el) return;
+    el.value = data[k] !== null ? String(data[k]) : '';
+  });
+}
+
+
+function calcSpeedAt(baseOrStatSpe, evSpe, level = 50, natureMod = 1) {
+  const base = Number(baseOrStatSpe);
+  if (!Number.isFinite(base) || base <= 0) return null;
+  const ev = Math.max(0, Math.min(252, Number(evSpe) || 0));
+  const lv = clampLevel(level);
+  const raw = Math.floor(((2 * base + 31 + Math.floor(ev / 4)) * lv) / 100) + 5;
+  return Math.floor(raw * natureMod);
+}
+
+function renderSpeedSubLabel(side, slot) {
+  if (side === 'ally') {
+    const el = document.getElementById('allySpeFinal');
+    if (!el) return;
+    const spe = slot && slot.stats && slot.stats.spe;
+    const finalSpe = calcSpeedAt(spe, slot && slot.evsSpe, slot && slot.level, slot && slot.natureMod);
+    el.textContent = finalSpe ? 'speed: ' + finalSpe : '';
+    return;
+  }
+  if (side === 'enemy') {
+    const el = document.getElementById('enemySpeRange');
+    if (!el) return;
+    const baseSpe = slot && slot.stats && slot.stats.spe;
+    const lv = (slot && slot.level) || 50;
+    const minSpe = calcSpeedAt(baseSpe, 0, lv, 1);
+    const maxSpe = calcSpeedAt(baseSpe, 252, lv, 1.1);
+
+    el.textContent = (minSpe && maxSpe) ? `${minSpe}-${maxSpe}` : '';
+  }
+}
+
 function readEditor(side) {
   const current = state[side][state.activeSlot[side]] || emptySlot();
+  const statusEl = sideEl(side, 'Status');
+  const teraActiveEl = sideEl(side, 'TeraActive');
+  const levelEl = sideEl(side, 'Level');
   return {
     species: (sideEl(side, 'Species')?.value || '').trim(),
     type1: sideEl(side, 'Type1')?.value || '',
     type2: sideEl(side, 'Type2')?.value || '',
+    tera: sideEl(side, 'Tera')?.value || '',
+    teraActive: Boolean(teraActiveEl ? teraActiveEl.checked : current.teraActive),
+    status: statusEl ? statusEl.value : current.status,
+    level: clampLevel(levelEl ? levelEl.value : current.level),
+    evsSpe: current.evsSpe,
+    natureMod: current.natureMod,
+    stats: readStatsFromDom(side),
     ability: (sideEl(side, 'Ability')?.value || '').trim(),
     item: (sideEl(side, 'Item')?.value || '').trim(),
     moves: [1, 2, 3, 4].map(i => (sideEl(side, 'Move' + i)?.value || '').trim()),
     notes: sideEl(side, 'Notes')?.value || '',
-    shiny: Boolean(current.shiny)
+    shiny: Boolean(current.shiny),
+    manualStats: Boolean(current.manualStats)
   };
 }
+
 
 function writeEditor(side, slot) {
   const data = cloneSlot(slot);
   const species = sideEl(side, 'Species');
   const type1 = sideEl(side, 'Type1');
   const type2 = sideEl(side, 'Type2');
+  const tera = sideEl(side, 'Tera');
+  const teraActive = sideEl(side, 'TeraActive');
+  const status = sideEl(side, 'Status');
+  const levelEl = sideEl(side, 'Level');
   const ability = sideEl(side, 'Ability');
   const item = sideEl(side, 'Item');
   const notes = sideEl(side, 'Notes');
   if (species) species.value = data.species;
   if (type1) type1.value = data.type1;
   if (type2) type2.value = data.type2;
+  if (tera) tera.value = data.tera;
+  if (teraActive) teraActive.checked = data.teraActive;
+  if (status) status.value = data.status;
+  if (levelEl) levelEl.value = String(data.level || 50);
+  writeStatsToDom(side, data.stats);
   if (ability) ability.value = data.ability;
   if (item) item.value = data.item;
   data.moves.forEach((move, idx) => {
@@ -215,15 +392,148 @@ function writeEditor(side, slot) {
   syncTypePickers(side);
   updateAbilityItemDetails(side, data);
   applyMoveTypeStyles(side);
+  renderSpeedSubLabel(side, data);
   renderBelowFold(side);
+}
+
+function getSpeedPairKey(allySpecies, enemySpecies, allyIdx, enemyIdx) {
+  const a = toID(allySpecies) || ('slot' + allyIdx);
+  const e = toID(enemySpecies) || ('slot' + enemyIdx);
+  return a + '__vs__' + e;
+}
+
+function getAllySpeedValue(slot) {
+  if (!slot) return null;
+  const spe = Number(slot.stats && slot.stats.spe);
+  if (Number.isFinite(spe) && spe > 0) return spe;
+  return null;
+}
+
+function getEnemySpeedValue(slot) {
+  if (!slot) return null;
+  const spe = Number(slot.stats && slot.stats.spe);
+  if (Number.isFinite(spe) && spe > 0) return spe;
+  return null;
+}
+
+function getEnemyEffectiveSpeed(slot) {
+  const spe = getEnemySpeedValue(slot);
+  if (spe === null) return null;
+  const lv = clampLevel(slot && slot.level);
+  return calcSpeedAt(spe, 0, lv, 1) ?? spe;
+}
+
+function getAllyEffectiveSpeed(slot) {
+  if (!slot) return null;
+  const spe = Number(slot.stats && slot.stats.spe);
+  if (!Number.isFinite(spe) || spe <= 0) return null;
+  return calcSpeedAt(spe, slot.evsSpe, slot.level, slot.natureMod);
+}
+
+function getEnemySpeedRange(slot) {
+  if (!slot) return null;
+  const baseSpe = Number(slot.stats && slot.stats.spe);
+  if (!Number.isFinite(baseSpe) || baseSpe <= 0) return null;
+  const lv = clampLevel(slot.level);
+  const minSpe = calcSpeedAt(baseSpe, 0, lv, 1);
+  const maxSpe = calcSpeedAt(baseSpe, 252, lv, 1.1);
+
+  if (minSpe === null || maxSpe === null) return null;
+  return { minSpe, maxSpe };
+}
+
+function inferTransitiveAllySpeedRelation() {
+  const allySlot = state.ally[state.activeSlot.ally] || emptySlot();
+  const enemySlot = state.enemy[state.activeSlot.enemy] || emptySlot();
+  const marks = state.speedMarks || {};
+
+  const currentKey = getSpeedPairKey(
+    allySlot.species,
+    enemySlot.species,
+    state.activeSlot.ally,
+    state.activeSlot.enemy
+  );
+  if (marks[currentKey] === 'faster' || marks[currentKey] === 'slower') {
+    return { relation: marks[currentKey], source: 'manual' };
+  }
+
+  const allySpe = getAllyEffectiveSpeed(allySlot);
+  const enemyRange = getEnemySpeedRange(enemySlot);
+  if (allySpe === null || !enemyRange) {
+    return { relation: null, source: 'empty' };
+  }
+
+    if (allySpe < enemyRange.minSpe) {
+    return { relation: 'faster', source: 'auto' }; // inimigo garantidamente mais rápido
+  }
+  if (allySpe > enemyRange.maxSpe) {
+    return { relation: 'slower', source: 'auto' }; // inimigo garantidamente mais lento
+  }
+  return { relation: null, source: 'empty' };
+}
+
+
+function renderSpeedComparison() {
+  const readout = document.getElementById('speedCompareReadout');
+  const slowerBtn = document.getElementById('speedMarkSlowerBtn');
+  const fasterBtn = document.getElementById('speedMarkFasterBtn');
+  if (!readout || !slowerBtn || !fasterBtn) return;
+
+  const allySlot = state.ally[state.activeSlot.ally] || emptySlot();
+  const enemySlot = state.enemy[state.activeSlot.enemy] || emptySlot();
+  const key = getSpeedPairKey(
+    allySlot.species,
+    enemySlot.species,
+    state.activeSlot.ally,
+    state.activeSlot.enemy
+  );
+  const manual = state.speedMarks && state.speedMarks[key];
+  const { relation, source } = inferTransitiveAllySpeedRelation();
+
+  readout.classList.remove('is-faster', 'is-slower', 'is-manual', 'is-empty');
+  slowerBtn.classList.toggle('is-active', manual === 'slower');
+  fasterBtn.classList.toggle('is-active', manual === 'faster');
+
+  if (relation === 'faster') {
+    readout.textContent = 'Faster';
+    readout.classList.add('is-faster');
+  } else if (relation === 'slower') {
+    readout.textContent = 'Slower';
+    readout.classList.add('is-slower');
+  } else {
+    readout.textContent = '';
+    readout.classList.add('is-empty');
+  }
+  if (source === 'manual') readout.classList.add('is-manual');
+}
+
+function toggleSpeedMark(relation) {
+  persist();
+  const allySlot = state.ally[state.activeSlot.ally] || emptySlot();
+  const enemySlot = state.enemy[state.activeSlot.enemy] || emptySlot();
+  const key = getSpeedPairKey(
+    allySlot.species,
+    enemySlot.species,
+    state.activeSlot.ally,
+    state.activeSlot.enemy
+  );
+  if (!state.speedMarks) state.speedMarks = {};
+  if (state.speedMarks[key] === relation) {
+    delete state.speedMarks[key];
+  } else {
+    state.speedMarks[key] = relation;
+  }
+  saveState();
+  renderSpeedComparison();
 }
 
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    version: 1,
+    version: 3,
     activeSlot: { ally: state.activeSlot.ally, enemy: state.activeSlot.enemy },
     ally: state.ally.map(cloneSlot),
     enemy: state.enemy.map(cloneSlot),
+    speedMarks: { ...(state.speedMarks || {}) },
     draft: {
       ally: cloneSlot(state.draft.ally),
       enemy: cloneSlot(state.draft.enemy)
@@ -264,7 +574,7 @@ function renderTypePickerButton(picker, value) {
 }
 
 function syncTypePickers(side) {
-  ['Type1', 'Type2'].forEach(kind => {
+  ['Type1', 'Type2', 'Tera'].forEach(kind => {
     const picker = sideEl(side, kind + 'Picker');
     const input = sideEl(side, kind);
     if (!picker || !input) return;
@@ -277,7 +587,7 @@ function syncTypePickers(side) {
 
 function buildTypePickers() {
   SIDES.forEach(side => {
-    ['Type1', 'Type2'].forEach(kind => {
+    ['Type1', 'Type2', 'Tera'].forEach(kind => {
       const picker = sideEl(side, kind + 'Picker');
       const input = sideEl(side, kind);
       if (!picker || !input) return;
@@ -435,27 +745,12 @@ function itemDexId(name) {
     .replace(/[^a-z0-9]/g, '');
 }
 
-function loadClassicScript(src) {
-  return new Promise(resolve => {
-    const existing = document.querySelector('script[src="' + src + '"]');
-    if (existing) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = src;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
-  });
-}
-
 async function ensureLocalDescriptionTables() {
   if (textTableReady('AbilitiesText') && textTableReady('ItemsText')) return true;
   await Promise.allSettled([
-  loadTextTableFromCdn('abilities.js', ['AbilitiesText'], ['AbilitiesText']),
-  loadTextTableFromCdn('items.js', ['ItemsText'], ['ItemsText'])
-]);
+    loadTextTableFromCdn('abilities.js', ['AbilitiesText'], ['AbilitiesText']),
+    loadTextTableFromCdn('items.js', ['ItemsText'], ['ItemsText'])
+  ]);
   return textTableReady('AbilitiesText') && textTableReady('ItemsText');
 }
 
@@ -538,9 +833,13 @@ function chartCodeToMultiplier(code) {
 }
 
 function getDefendTypes(slot) {
+  if (!slot) return [];
+  if (slot.teraActive && TYPES.includes(slot.tera)) {
+    return [slot.tera];
+  }
   const types = [];
-  if (slot && TYPES.includes(slot.type1)) types.push(slot.type1);
-  if (slot && TYPES.includes(slot.type2) && slot.type2 !== slot.type1) types.push(slot.type2);
+  if (TYPES.includes(slot.type1)) types.push(slot.type1);
+  if (TYPES.includes(slot.type2) && slot.type2 !== slot.type1) types.push(slot.type2);
   return types;
 }
 
@@ -605,7 +904,7 @@ function renderDefensiveTypes(side, slot) {
   if (!grid) return;
   const defendTypes = getDefendTypes(slot);
   if (!defendTypes.length) {
-    grid.innerHTML = '<div class="bn-matchup-empty-state">Defina Type 1 para calcular as fraquezas e resistências.</div>';
+    grid.innerHTML = '<div class="bn-matchup-empty-state">Defina Type 1 (ou Tera ativo) para calcular as fraquezas e resistências.</div>';
     return;
   }
   if (!grid.querySelector('.bn-matchup-row')) {
@@ -753,6 +1052,7 @@ async function loadShowdownLookups() {
     updateAbilityItemDetails(side, readEditor(side));
     renderBelowFold(side);
   });
+  renderSpeedComparison();
 }
 
 function updateSprite(side, species, shiny) {
@@ -771,14 +1071,6 @@ function updateSprite(side, species, shiny) {
     }
     this.src = QUESTION_SPRITE;
   };
-}
-
-function findAbilityEntry(name) {
-  if (!name) return null;
-  const dex = window.BattleAbilities || {};
-  const key = toID(name);
-  if (dex[key]) return dex[key];
-  return Object.values(dex).find(entry => entry && entry.name && toID(entry.name) === key) || null;
 }
 
 function resolveItemId(name) {
@@ -908,6 +1200,10 @@ function updateAbilityItemDetails(side, slot) {
 function updateDefTypeMirror(side, slot) {
   const box = document.getElementById(side + 'DefTypeMirror');
   if (!box) return;
+  if (slot.teraActive && slot.tera) {
+    box.innerHTML = '<span class="type-badge type-' + slot.tera + '">Tera ' + slot.tera + '</span>';
+    return;
+  }
   const types = [slot.type1, slot.type2].filter(Boolean);
   box.innerHTML = types.length
     ? types.map(type => '<span class="type-badge type-' + type + '">' + type + '</span>').join('')
@@ -978,6 +1274,7 @@ function renderSide(side) {
   const slot = state[side][state.activeSlot[side]];
   writeEditor(side, slot);
   renderSlotList(side);
+  renderSpeedComparison();
 }
 
 function renderAll() {
@@ -996,23 +1293,52 @@ function applySpeciesAutofill(side, options) {
   const opts = options || {};
   const input = sideEl(side, 'Species');
   const name = (input?.value || '').trim();
-  const current = readEditor(side);
   const entry = name ? findSpeciesEntry(name) : null;
+  const idx = state.activeSlot[side];
+  const prevSlot = state[side][idx] || emptySlot();
+  const prevSpeciesId = toID(prevSlot.species);
+  const nextSpeciesId = toID(entry ? entry.name : name);
+  const speciesChanged = prevSpeciesId !== nextSpeciesId;
+
   if (entry) {
     if (input) input.value = entry.name;
     const types = officialTypes(entry);
     const type1 = sideEl(side, 'Type1');
     const type2 = sideEl(side, 'Type2');
+    const tera = sideEl(side, 'Tera');
     if (type1) type1.value = types.type1;
     if (type2) type2.value = types.type2;
+    if (tera && (!tera.value || speciesChanged)) tera.value = types.type1;
     if (opts.fillAbility !== false) {
       const ability = sideEl(side, 'Ability');
       if (ability) ability.value = suggestAbility(entry.name);
     }
+    if (!prevSlot.manualStats && entry.baseStats) {
+      const computed = calcLv50Stats(entry.baseStats);
+      state[side][idx].stats = cloneStats(computed);
+      state[side][idx].manualStats = false;
+      writeStatsToDom(side, computed);
+    }
   }
+
   persist();
   renderSide(side);
 }
+
+function resetSlot(side) {
+  if (!SIDES.includes(side)) return;
+  const idx = state.activeSlot[side];
+  const prevNotes = state[side][idx] ? state[side][idx].notes : '';
+  const fresh = emptySlot();
+  fresh.notes = prevNotes;
+  fresh.manualStats = false;
+  state[side][idx] = fresh;
+  state.draft[side] = cloneSlot(fresh);
+  saveState();
+  renderSide(side);
+  showToast('Slot ' + (idx + 1) + ' (' + (side === 'ally' ? 'Aliado' : 'Inimigo') + ') resetado.');
+}
+
 
 function onSpeciesChange(side) {
   applySpeciesAutofill(side, { fillAbility: true });
@@ -1025,8 +1351,11 @@ function onSideInput(side) {
   syncTypePickers(side);
   updateAbilityItemDetails(side, current);
   applyMoveTypeStyles(side);
+  renderSpeedSubLabel('ally', state.ally[state.activeSlot.ally]);
+  renderSpeedSubLabel('enemy', state.enemy[state.activeSlot.enemy]);
   renderSlotList(side);
   renderBelowFold(side);
+  renderSpeedComparison();
 }
 
 function showToast(message, warn) {
@@ -1103,17 +1432,17 @@ function toHistorySlot(slot) {
   const data = cloneSlot(slot);
   if (!data.species.trim()) return emptyHistorySlot();
   const entry = findSpeciesEntry(data.species);
-  const stats = entry && entry.baseStats
-    ? { ...entry.baseStats }
-    : { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  const stats = hasAnyStat(data.stats)
+    ? cloneStats(data.stats)
+    : (entry && entry.baseStats ? { ...entry.baseStats } : { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   const type1 = data.type1 || (entry ? officialTypes(entry).type1 : '') || 'Normal';
   return {
     species: data.species,
     nickname: '',
     type1,
     type2: data.type2 || '',
-    level: 50,
-    tera: type1,
+    level: clampLevel(data.level),
+    tera: data.tera || type1,
     nature: 'Hardy',
     shiny: data.shiny,
     stats,
@@ -1190,11 +1519,44 @@ function parseTwfHeaderCode(headerName) {
   if (!match) return null;
   const code1 = normalizeTwfTypeCode(match[1]);
   const code2 = normalizeTwfTypeCode(match[2]);
+  const hex = match[3];
+  const bytes = STAT_KEYS.map((_, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16));
   return {
     species: match[4].trim(),
     type1: TYPE_FROM_SHORT[code1] || '',
-    type2: Object.prototype.hasOwnProperty.call(TYPE_FROM_SHORT, code2) ? TYPE_FROM_SHORT[code2] : ''
+    type2: Object.prototype.hasOwnProperty.call(TYPE_FROM_SHORT, code2) ? TYPE_FROM_SHORT[code2] : '',
+    stats: {
+      hp: bytes[0] || null,
+      atk: bytes[1] || null,
+      def: bytes[2] || null,
+      spa: bytes[3] || null,
+      spd: bytes[4] || null,
+      spe: bytes[5] || null
+    }
   };
+}
+
+function parseStatSpreadLine(line, prefix) {
+  const re = new RegExp('^' + prefix + ':\\s*(.+)$', 'i');
+  const m = String(line || '').trim().match(re);
+  if (!m) return null;
+  const map = { hp: null, atk: null, def: null, spa: null, spd: null, spe: null };
+  const labelMap = {
+    hp: 'hp', atk: 'atk', def: 'def',
+    spa: 'spa', spatk: 'spa',
+    spd: 'spd', spdef: 'spd',
+    spe: 'spe', vel: 'spe'
+  };
+  let found = false;
+  m[1].split('/').forEach(part => {
+    const seg = part.trim().match(/^(\d+)\s+([A-Za-z]+)$/);
+    if (!seg) return;
+    const key = labelMap[seg[2].toLowerCase()];
+    if (!key) return;
+    map[key] = Math.min(999, parseInt(seg[1], 10));
+    found = true;
+  });
+  return found ? map : null;
 }
 
 function hydrateImportedSlot(raw) {
@@ -1207,6 +1569,8 @@ function hydrateImportedSlot(raw) {
   slot.item = String(raw.item || '').trim();
   slot.moves = [0, 1, 2, 3].map(i => String((raw.moves && raw.moves[i]) || '').trim());
   slot.notes = '';
+  slot.level = clampLevel(raw.level);
+  slot.evsSpe = Math.max(0, Math.min(252, Number(raw.evs && raw.evs.spe) || 0));
 
   const importedType1 = TYPES.includes(raw.type1) ? raw.type1 : '';
   const importedType2 = TYPES.includes(raw.type2) ? raw.type2 : '';
@@ -1222,6 +1586,20 @@ function hydrateImportedSlot(raw) {
     slot.type2 = importedType2;
   }
 
+  slot.tera = TYPES.includes(raw.tera) ? raw.tera : slot.type1;
+  slot.teraActive = false;
+
+  if (raw.stats && hasAnyStat(raw.stats)) {
+    slot.stats = cloneStats(raw.stats);
+  } else if (entry && entry.baseStats) {
+    slot.stats = raw.evs ? calcLv50StatsWithEvs(entry.baseStats, raw.evs, slot.level) : calcLv50Stats(entry.baseStats);
+  } else {
+    slot.stats = emptyStats();
+  }
+
+  if (!slot.ability) slot.ability = suggestAbility(slot.species);
+  
+  slot.manualStats = Boolean(raw.stats && hasAnyStat(raw.stats));
   if (!slot.ability) slot.ability = suggestAbility(slot.species);
   return slot;
 }
@@ -1239,12 +1617,16 @@ function parseImportedPokemonBlock(block) {
   }
   if (header.endsWith(' (M)') || header.endsWith(' (F)')) header = header.slice(0, -4).trim();
 
-  const raw = { species: '', type1: '', type2: '', ability: '', item, moves: [], shiny: false, keepImportedTypes: false };
+  const raw = {
+    species: '', type1: '', type2: '', tera: '', ability: '', item,
+    moves: [], shiny: false, keepImportedTypes: false, stats: null, evs: null, level: 50
+  };
   const twf = parseTwfHeaderCode(header);
   if (twf) {
     raw.species = twf.species;
     raw.type1 = twf.type1;
     raw.type2 = twf.type2;
+    raw.stats = twf.stats;
     raw.keepImportedTypes = true;
   } else if (header.endsWith(')') && header.includes('(')) {
     const open = header.lastIndexOf('(');
@@ -1258,6 +1640,14 @@ function parseImportedPokemonBlock(block) {
     const line = lines[i];
     if (line.startsWith('Ability: ') || line.startsWith('Trait: ')) {
       raw.ability = line.slice(line.indexOf(':') + 1).trim();
+    } else if (/^Tera Type:\s*/i.test(line)) {
+      raw.tera = line.replace(/^Tera Type:\s*/i, '').trim();
+    } else if (/^Level:\s*\d+/i.test(line)) {
+      raw.level = clampLevel(line.replace(/^Level:\s*/i, ''));
+    } else if (/^Stats:\s*/i.test(line)) {
+      raw.stats = parseStatSpreadLine(line, 'Stats');
+    } else if (/^EVs:\s*/i.test(line)) {
+      raw.evs = parseStatSpreadLine(line, 'EVs');
     } else if (/^Shiny:\s*Yes$/i.test(line)) {
       raw.shiny = true;
     } else if (line.startsWith('-') || line.startsWith('~')) {
@@ -1307,6 +1697,10 @@ function extractHistoryLeads(entry) {
     species: slot && slot.species,
     type1: slot && slot.type1,
     type2: slot && slot.type2,
+    tera: slot && slot.tera,
+    level: slot && slot.level,
+    stats: slot && slot.stats,
+    evs: slot && slot.evs,
     ability: slot && slot.ability,
     item: slot && slot.item,
     moves: slot && slot.moves,
@@ -1484,10 +1878,23 @@ function bindSide(side) {
   const ability = sideEl(side, 'Ability');
   const item = sideEl(side, 'Item');
   const notes = sideEl(side, 'Notes');
+  const status = sideEl(side, 'Status');
+  const teraActive = sideEl(side, 'TeraActive');
+  const levelEl = sideEl(side, 'Level');
+  const resetSlotBtn = sideEl(side, 'ResetSlotBtn');
+
+  if (resetSlotBtn) {
+    resetSlotBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      resetSlot(side);
+    });
+  }
+
   if (species) {
     species.addEventListener('change', () => onSpeciesChange(side));
     species.addEventListener('input', () => onSideInput(side));
   }
+
   if (ability) {
     ability.addEventListener('input', () => onSideInput(side));
     ability.addEventListener('change', () => onSideInput(side));
@@ -1496,6 +1903,38 @@ function bindSide(side) {
     item.addEventListener('input', () => onSideInput(side));
     item.addEventListener('change', () => onSideInput(side));
   }
+  if (status) {
+    status.addEventListener('change', () => onSideInput(side));
+  }
+  if (teraActive) {
+    teraActive.addEventListener('change', () => onSideInput(side));
+  }
+  if (levelEl) {
+    levelEl.addEventListener('input', () => onSideInput(side));
+    levelEl.addEventListener('change', () => {
+      levelEl.value = String(clampLevel(levelEl.value));
+      onSideInput(side);
+    });
+  }
+    STAT_KEYS.forEach(k => {
+  const statInput = sideEl(side, 'Stat' + STAT_SUFFIX[k]);
+  if (!statInput) return;
+  const handleStat = () => {
+    const raw = String(statInput.value || '').trim();
+    if (raw !== '') {
+      const n = parseInt(raw, 10);
+      if (Number.isFinite(n) && n > BASE_STAT_MAX) {
+        statInput.value = String(BASE_STAT_MAX);
+      }
+    }
+    const idx = state.activeSlot[side];
+    if (state[side][idx]) state[side][idx].manualStats = true;
+    onSideInput(side);
+  };
+  statInput.addEventListener('input', handleStat);
+  statInput.addEventListener('change', handleStat);
+});
+
   if (notes) notes.addEventListener('input', () => onSideInput(side));
   for (let i = 1; i <= 4; i++) {
     const move = sideEl(side, 'Move' + i);
@@ -1503,6 +1942,7 @@ function bindSide(side) {
     move.addEventListener('input', () => onSideInput(side));
     move.addEventListener('change', () => onSideInput(side));
   }
+
   const list = sideEl(side, 'SlotList');
   if (list) {
     list.addEventListener('click', event => {
@@ -1518,6 +1958,24 @@ function bindSide(side) {
 function bindUi() {
   buildTypePickers();
   SIDES.forEach(bindSide);
+
+  document.getElementById('speedMarkSlowerBtn')?.addEventListener('click', () => toggleSpeedMark('slower'));
+  document.getElementById('speedMarkFasterBtn')?.addEventListener('click', () => toggleSpeedMark('faster'));
+  document.getElementById('speedCompareReadout')?.addEventListener('click', () => {
+    persist();
+    const allySlot = state.ally[state.activeSlot.ally] || emptySlot();
+    const enemySlot = state.enemy[state.activeSlot.enemy] || emptySlot();
+    const key = getSpeedPairKey(allySlot.species, enemySlot.species, state.activeSlot.ally, state.activeSlot.enemy);
+    const enemySuffix = '__vs__' + (toID(enemySlot.species) || ('slot' + state.activeSlot.enemy));
+    if (state.speedMarks) {
+      delete state.speedMarks[key];
+      Object.keys(state.speedMarks).forEach(k => {
+        if (k.endsWith(enemySuffix)) delete state.speedMarks[k];
+      });
+    }
+    saveState();
+    renderSpeedComparison();
+  });
 
   document.getElementById('resetSessionBtn')?.addEventListener('click', openResetModal);
   document.getElementById('closeResetSessionBtn')?.addEventListener('click', closeResetModal);

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Battle Notes — Then We Fight</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="battle-notes.css?v=5" />
+  <link rel="stylesheet" href="battle-notes.css?v=6" />
 </head>
 <body>
   <nav class="page-nav" id="pageNav" aria-label="Páginas Then We Fight">
@@ -37,7 +37,11 @@
             </aside>
             <div class="bn-main" id="allyMain">
               <div class="bn-sprite-box">
-                <img id="allySprite" src="https://play.pokemonshowdown.com/sprites/gen5/0.png" alt="Sprite do aliado" />
+                <img id="allySprite" src="https://play.pokemonshowdown.com/sprites/gen5/0.png" alt="Sprite do aliado" /> <div class="bn-level-box" title="Nível do Pokémon">
+                  <button type="button" id="allyResetSlotBtn" class="bn-slot-reset-btn" data-side="ally" title="Resetar / rodar novamente este slot" aria-label="Resetar slot aliado">↻</button>
+  <span class="bn-level-lbl">Lv</span>
+  <input id="allyLevel" class="bn-level-input" type="number" min="1" max="100" value="50" />
+</div>
               </div>
               <div class="form-group">
                 <label for="allySpecies">Espécie</label>
@@ -55,6 +59,31 @@
                   <input type="hidden" id="allyType2" />
                 </div>
               </div>
+              <div class="row-2 type-pair">
+                <div class="form-group type-picker-group">
+                  <div class="bn-tera-label-row">
+                    <label>Tera Type</label>
+                    <label class="bn-tera-toggle" title="Usar Tera Type no cálculo defensivo">
+                      <input type="checkbox" id="allyTeraActive" />
+                      <span>Ativo</span>
+                    </label>
+                  </div>
+                  <div class="type-picker" id="allyTeraPicker" data-side="ally" data-kind="Tera" data-allow-empty="1"></div>
+                  <input type="hidden" id="allyTera" />
+                </div>
+                <div class="form-group">
+                  <label for="allyStatus">Status</label>
+                  <select id="allyStatus" class="bn-status-select">
+                    <option value="">Nenhum</option>
+                    <option value="BRN">Burn (BRN)</option>
+                    <option value="PAR">Paralysis (PAR)</option>
+                    <option value="PSN">Poison (PSN)</option>
+                    <option value="TOX">Badly Poisoned (TOX)</option>
+                    <option value="SLP">Sleep (SLP)</option>
+                    <option value="FRZ">Freeze (FRZ)</option>
+                  </select>
+                </div>
+              </div>
               <div class="form-group">
                 <label for="allyAbility">Ability</label>
                 <input id="allyAbility" class="bn-ability-input" list="abilitiesList" placeholder="Habilidade" autocomplete="off" />
@@ -67,6 +96,15 @@
                   <input id="allyItem" class="bn-item-input" list="itemsList" placeholder="Item" autocomplete="off" />
                 </div>
                 <div id="allyItemDesc" class="bn-compact-desc"></div>
+                <div class="bn-stats-grid" aria-label="Stats do aliado">
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">HP</span><input id="allyStatHp" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">ATK</span><input id="allyStatAtk" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">DEF</span><input id="allyStatDef" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">SPA</span><input id="allyStatSpa" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">SPD</span><input id="allyStatSpd" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">SPE</span><input id="allyStatSpe" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /><span class="bn-stat-sub" id="allySpeFinal"></span>
+</div>
+                </div>
               </div>
               <div class="form-group moves-block">
                 <label>Golpes</label>
@@ -89,7 +127,12 @@
           <div class="bn-side-body bn-side-body-mirror">
             <div class="bn-main" id="enemyMain">
               <div class="bn-sprite-box">
-                <img id="enemySprite" src="https://play.pokemonshowdown.com/sprites/gen5/0.png" alt="Sprite do inimigo" />
+                <img id="enemySprite" src="https://play.pokemonshowdown.com/sprites/gen5/0.png" alt="Sprite do inimigo" /> <div class="bn-level-box" title="Nível do Pokémon">
+                  <button type="button" id="enemyResetSlotBtn" class="bn-slot-reset-btn" data-side="enemy" title="Resetar / rodar novamente este slot" aria-label="Resetar slot inimigo">↻</button>
+  <span class="bn-level-lbl">Lv</span>
+  <input id="enemyLevel" class="bn-level-input" type="number" min="1" max="100" value="50" />
+</div>
+
               </div>
               <div class="form-group">
                 <label for="enemySpecies">Espécie</label>
@@ -107,6 +150,27 @@
                   <input type="hidden" id="enemyType2" />
                 </div>
               </div>
+              <div class="row-2 type-pair">
+                <div class="form-group type-picker-group">
+                  <div class="bn-tera-label-row">
+                    <label>Tera Type</label>
+                    <label class="bn-tera-toggle" title="Usar Tera Type no cálculo defensivo">
+                      <input type="checkbox" id="enemyTeraActive" />
+                      <span>Ativo</span>
+                    </label>
+                  </div>
+                  <div class="type-picker" id="enemyTeraPicker" data-side="enemy" data-kind="Tera" data-allow-empty="1"></div>
+                  <input type="hidden" id="enemyTera" />
+                </div>
+                <div class="form-group">
+                  <label>Speed vs Aliado</label>
+                  <div class="bn-speed-bar" id="enemySpeedBar">
+                    <button type="button" class="bn-speed-btn" id="speedMarkSlowerBtn" title="Marcar que o aliado é mais lento (Slower)">&lt;&lt;&lt; Slower</button>
+                    <span class="bn-speed-readout" id="speedCompareReadout">?</span>
+                    <button type="button" class="bn-speed-btn" id="speedMarkFasterBtn" title="Marcar que o aliado é mais rápido (Faster)">Faster &gt;&gt;&gt;</button>
+                  </div>
+                </div>
+              </div>
               <div class="form-group">
                 <label for="enemyAbility">Ability</label>
                 <input id="enemyAbility" class="bn-ability-input" list="abilitiesList" placeholder="Habilidade" autocomplete="off" />
@@ -119,6 +183,19 @@
                   <input id="enemyItem" class="bn-item-input" list="itemsList" placeholder="Item" autocomplete="off" />
                 </div>
                 <div id="enemyItemDesc" class="bn-compact-desc"></div>
+                <div class="bn-stats-grid" aria-label="Stats do inimigo">
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">HP</span><input id="enemyStatHp" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">ATK</span><input id="enemyStatAtk" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">DEF</span><input id="enemyStatDef" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">SPA</span><input id="enemyStatSpa" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell"><span class="bn-stat-lbl">SPD</span><input id="enemyStatSpd" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" /></div>
+                  <div class="bn-stat-cell">
+  <span class="bn-stat-lbl">SPE</span>
+  <input id="enemyStatSpe" class="bn-stat-input" type="number" min="1" max="999" placeholder="—" />
+  <span class="bn-stat-sub" id="enemySpeRange"></span>
+</div>
+
+                </div>
               </div>
               <div class="form-group moves-block">
                 <label>Golpes</label>
@@ -299,6 +376,6 @@
   <div class="toast" id="toast"></div>
 
   <script src="descriptions.js"></script>
-  <script src="battle-notes.js?v=8"></script>
+  <script src="battle-notes.js?v=9"></script>
 </body>
 </html>
