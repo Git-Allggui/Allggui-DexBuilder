@@ -1419,6 +1419,17 @@ function formatReadableStatLine(stats) {
   return STAT_KEYS.map(item => item.label + ' ' + (s[item.key] == null ? '—' : s[item.key])).join(' · ');
 }
 
+function formatReadableEvs(evs) {
+  const src = evs || {};
+  const parts = STAT_KEYS
+    .map(item => {
+      const val = Number(src[item.key] || 0);
+      return val > 0 ? val + ' ' + item.label : '';
+    })
+    .filter(Boolean);
+  return parts.length ? parts.join(' / ') : 'Nenhum';
+}
+
 function buildReadableTeamSummary() {
   return team.map((slot, idx) => {
     if (!slotIsOccupied(slot)) return '';
@@ -1427,10 +1438,16 @@ function buildReadableTeamSummary() {
     const types = [slot.type1, slot.type2].filter(Boolean).join(' / ') || '—';
     const moves = (slot.moves || []).filter(Boolean).join(', ') || '—';
     const baseStats = lookupSpeciesBaseStats(slot.species);
+    const tera = slot.tera || '—';
+    const nature = slot.nature || 'Hardy';
+    const evsText = formatReadableEvs(slot.evs);
     return [
       'Slot ' + (idx + 1) + ' (' + role + ')',
       'Espécie/Fusão: ' + fusion,
       'Tipos: ' + types,
+      'Tera Type: ' + tera,
+      'Nature: ' + nature,
+      'EVs: ' + evsText,
       'Ability: ' + (slot.ability || '—'),
       'Moves: ' + moves,
       'Stats base: ' + formatReadableStatLine(baseStats),
@@ -1438,6 +1455,7 @@ function buildReadableTeamSummary() {
     ].join('\n');
   }).filter(Boolean).join('\n\n');
 }
+
 
 function fillImportTxtWithTeamExport() {
   const area = document.getElementById('importTxtArea');
