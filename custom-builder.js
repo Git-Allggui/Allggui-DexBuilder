@@ -1449,12 +1449,14 @@ function buildReadableTeamSummary() {
       'Nature: ' + nature,
       'EVs: ' + evsText,
       'Ability: ' + (slot.ability || '—'),
+      'Item: ' + (slot.item || '—'),
       'Moves: ' + moves,
       'Stats base: ' + formatReadableStatLine(baseStats),
       'Stats editados: ' + formatReadableStatLine(slot.stats)
     ].join('\n');
   }).filter(Boolean).join('\n\n');
 }
+
 
 
 function fillImportTxtWithTeamExport() {
