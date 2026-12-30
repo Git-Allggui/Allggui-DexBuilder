@@ -705,82 +705,156 @@ body::-webkit-scrollbar-track,
 .slot-card {
   position: relative;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 26px;
-  gap: 5px;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 6px;
   align-items: center;
   background: var(--panel-dark);
   border: 2px solid var(--border);
   border-radius: 10px;
-  padding: 5px;
+  padding: 6px;
   text-align: left;
   cursor: pointer;
   transition: 0.2s;
-  overflow: visible;
+  overflow: hidden;
   min-width: 0;
 }
 .slot-card.bench { background: #162032; border-style: dashed; }
 .slot-card:hover { border-color: #64748b; }
 .slot-card.active { border-color: var(--accent); border-style: solid; background: #1e3a5f; }
 .slot-card img {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   image-rendering: pixelated;
   justify-self: center;
+  align-self: center;
 }
 .slot-meta {
   min-width: 0;
-  overflow: visible;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
 }
 .slot-card .slot-name {
+  width: 100%;
+  max-width: 100%;
   font-weight: 600;
   font-size: 0.78rem;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .slot-card .slot-name.is-empty { color: #64748b; }
-.slot-card .slot-types { font-size: 0.68rem; color: var(--muted); margin-top: 1px; min-height: 15px; }
-.slot-bst { font-size: 0.7rem; color: var(--accent); font-weight: 700; }
-.slot-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 3px;
+.slot-card .slot-types {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  font-size: 0.62rem;
+  color: var(--muted);
   margin-top: 3px;
+  min-height: 15px;
   min-width: 0;
   width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.swap-btn,
-.import-slot-btn {
-  margin-top: 0;
-  padding: 2px 2px;
-  font-size: 0.6rem;
-  line-height: 1.2;
-  border-radius: 5px;
-  background: #334155;
-  color: #f8fafc;
-  width: 100%;
-  min-width: 0;
+.slot-card .slot-types .type-badge {
+  display: block;
+  box-sizing: border-box;
+  flex: none;
+  width: 62px;
+  min-width: 62px;
+  max-width: 62px;
+  margin: 0;
+  padding: 1px 2px;
+  font-size: 0.56rem;
+  letter-spacing: 0.15px;
+  line-height: 1.25;
+  text-align: center;
   white-space: nowrap;
   overflow: visible;
-  box-sizing: border-box;
 }
-.swap-btn:hover,
-.import-slot-btn:hover { background: var(--accent); color: #0f172a; }
-
+.slot-bst {
+  width: 100%;
+  max-width: 100%;
+  margin-top: 3px;
+  font-size: 0.7rem;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slot-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+.slot-icon-btn,
+.slot-move-btn,
+.import-slot-btn,
 .copy-slot-btn {
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0;
-  border-radius: 6px;
-  background: #334155;
-  color: #f8fafc;
-  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  padding: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #94a3b8;
   line-height: 1;
 }
+.slot-icon-btn svg,
+.slot-move-btn svg,
+.import-slot-btn svg,
+.copy-slot-btn svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.slot-move-btn,
+.slot-move-btn:hover,
+.slot-move-btn:focus,
+.copy-slot-btn,
 .copy-slot-btn:hover,
-.copy-slot-btn:focus { background: var(--accent); color: #0f172a; }
+.copy-slot-btn:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #cbd5e1;
+}
+.import-slot-btn,
+.import-slot-btn:hover,
+.import-slot-btn:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--danger);
+}
+.slot-icon-btn:hover,
+.slot-icon-btn:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
 
 .workspace.dock-collapsed .slot-card {
   display: flex;
@@ -791,6 +865,7 @@ body::-webkit-scrollbar-track,
   width: 100%;
 }
 .workspace.dock-collapsed .slot-meta,
+.workspace.dock-collapsed .slot-card-actions,
 .workspace.dock-collapsed .copy-slot-btn,
 .workspace.dock-collapsed .section-bar-header span,
 .workspace.dock-collapsed .team-dock-title,
@@ -1329,6 +1404,94 @@ button {
   justify-content: flex-end;
 }
 
+#builderMoveModal .twf-modal-panel {
+  width: min(720px, 100%);
+}
+.builder-move-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.builder-move-col h3 {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  color: var(--accent);
+}
+.builder-move-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.builder-move-slot {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--panel-dark);
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.builder-move-slot:hover,
+.builder-move-slot:focus { border-color: #64748b; }
+.builder-move-slot.is-origin {
+  border-color: var(--accent);
+  background: #1e3a5f;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.builder-move-slot img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.builder-move-slot-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.builder-move-slot-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.builder-move-slot-index {
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.builder-move-slot-name {
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.builder-move-slot-name.is-empty { color: #64748b; }
+.builder-move-slot-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.builder-move-origin-tag {
+  margin-left: auto;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .builder-move-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (min-width: 961px) and (max-width: 1199px) {
   :root { --dock-w: 208px; }
   .workspace.dock-collapsed { --dock-w: 88px; }
@@ -1388,13 +1551,14 @@ button {
   .workspace.dock-collapsed .team-dock-title,
   .workspace.dock-collapsed .team-dock-tools { display: flex; }
   .workspace.dock-collapsed .team-dock-title { display: block; }
+  .workspace.dock-collapsed .slot-card-actions,
   .workspace.dock-collapsed .copy-slot-btn {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
   }
   .workspace.dock-collapsed .slot-card {
-    grid-template-columns: 40px minmax(0, 1fr) 26px;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
     justify-items: stretch;
     text-align: left;
     width: auto;

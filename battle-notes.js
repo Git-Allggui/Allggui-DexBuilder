@@ -2,6 +2,7 @@ const TYPES = ["Normal","Fire","Water","Electric","Grass","Ice","Fighting","Pois
 const STORAGE_KEY = 'twfBattleNotesV1';
 const TEAM_HISTORY_KEY = 'twfTeamHistoryV1';
 const SLOT_COUNT = 6;
+const RESERVE_COUNT = 4;
 const HISTORY_TEAM_SIZE = 10;
 const SIDES = ['ally', 'enemy'];
 const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
@@ -29,6 +30,7 @@ let importTargetSide = 'ally';
 let importTab = 'text';
 let selectedHistoryId = '';
 let pendingImport = null;
+let pendingMove = null;
 let state = emptyState();
 
 function clampLevel(value) {
@@ -144,18 +146,56 @@ function cloneSlot(slot) {
   };
 }
 
+function emptyReserveList() {
+  return Array.from({ length: RESERVE_COUNT }, () => emptySlot());
+}
+
+function emptyReserves() {
+  return {
+    ally: emptyReserveList(),
+    enemy: emptyReserveList()
+  };
+}
+
 function emptyState() {
   return {
     version: 3,
     activeSlot: { ally: 0, enemy: 0 },
     ally: Array.from({ length: SLOT_COUNT }, emptySlot),
     enemy: Array.from({ length: SLOT_COUNT }, emptySlot),
+    reserves: emptyReserves(),
     speedMarks: {},
     draft: {
       ally: emptySlot(),
       enemy: emptySlot()
     }
   };
+}
+
+function ensureReserves() {
+  if (!state.reserves || typeof state.reserves !== 'object') state.reserves = emptyReserves();
+  SIDES.forEach(side => {
+    if (!Array.isArray(state.reserves[side])) state.reserves[side] = emptyReserveList();
+    const list = state.reserves[side];
+    for (let i = 0; i < RESERVE_COUNT; i++) list[i] = cloneSlot(list[i]);
+    list.length = RESERVE_COUNT;
+  });
+}
+
+function getGroupSlots(side, group) {
+  if (!SIDES.includes(side)) return null;
+  if (group === 'reserve') {
+    ensureReserves();
+    return state.reserves[side];
+  }
+  if (group === 'starter') return state[side];
+  return null;
+}
+
+function groupSlotCount(group) {
+  if (group === 'reserve') return RESERVE_COUNT;
+  if (group === 'starter') return SLOT_COUNT;
+  return 0;
 }
 
 function clampSlotIndex(value) {
@@ -169,9 +209,12 @@ function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') return next;
   next.activeSlot.ally = clampSlotIndex(raw.activeSlot && raw.activeSlot.ally);
   next.activeSlot.enemy = clampSlotIndex(raw.activeSlot && raw.activeSlot.enemy);
+  const rawReserves = raw.reserves && typeof raw.reserves === 'object' ? raw.reserves : {};
   SIDES.forEach(side => {
     const list = Array.isArray(raw[side]) ? raw[side] : [];
     next[side] = Array.from({ length: SLOT_COUNT }, (_, i) => cloneSlot(list[i]));
+    const reserveList = Array.isArray(rawReserves[side]) ? rawReserves[side] : [];
+    next.reserves[side] = Array.from({ length: RESERVE_COUNT }, (_, i) => cloneSlot(reserveList[i]));
     const draftSrc = raw.draft && raw.draft[side] ? raw.draft[side] : next[side][next.activeSlot[side]];
     next.draft[side] = cloneSlot(draftSrc);
   });
@@ -528,11 +571,16 @@ function toggleSpeedMark(relation) {
 }
 
 function saveState() {
+  ensureReserves();
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
     version: 3,
     activeSlot: { ally: state.activeSlot.ally, enemy: state.activeSlot.enemy },
     ally: state.ally.map(cloneSlot),
     enemy: state.enemy.map(cloneSlot),
+    reserves: {
+      ally: state.reserves.ally.map(cloneSlot),
+      enemy: state.reserves.enemy.map(cloneSlot)
+    },
     speedMarks: { ...(state.speedMarks || {}) },
     draft: {
       ally: cloneSlot(state.draft.ally),
@@ -542,6 +590,7 @@ function saveState() {
 }
 
 function persist() {
+  ensureReserves();
   SIDES.forEach(side => {
     const idx = state.activeSlot[side];
     const current = readEditor(side);
@@ -557,6 +606,7 @@ function loadState() {
   } catch (e) {
     state = emptyState();
   }
+  ensureReserves();
 }
 
 function closeAllTypePickers() {
@@ -1035,7 +1085,7 @@ async function loadShowdownLookups() {
   }
   if (window.BattleMovedex) {
     const moveNames = Object.values(window.BattleMovedex)
-      .filter(m => m && m.name && !m.isNonstandard)
+      .filter(m => m && m.name)
       .map(m => m.name)
       .sort();
     fillDatalist('movesList', moveNames);
@@ -1237,13 +1287,17 @@ function renderSlotList(side) {
     const activeClass = idx === active ? ' active' : '';
     const shinyClass = slot.shiny ? ' is-shiny' : '';
     return (
-      '<button type="button" class="bn-slot-card' + activeClass + '" data-side="' + side + '" data-slot="' + idx + '" role="option" aria-selected="' + (idx === active) + '">' +
+      '<div class="bn-slot-card' + activeClass + '" data-side="' + side + '" data-slot="' + idx + '" role="option" tabindex="0" aria-selected="' + (idx === active) + '">' +
+        '<span class="bn-slot-index">#' + (idx + 1) + '</span>' +
         '<img class="' + shinyClass.trim() + '" src="' + getSpriteUrl(slot.species, slot.shiny) + '" alt="" onerror="this.src=\'' + QUESTION_SPRITE + '\'" />' +
-        '<span class="bn-slot-meta">' +
-          '<span class="bn-slot-index">#' + (idx + 1) + '</span> ' +
-          '<span class="bn-slot-name' + emptyClass + '">' + escapeHtml((slot.shiny ? '✨ ' : '') + name) + '</span>' +
-        '</span>' +
-      '</button>'
+        '<span class="bn-slot-name' + emptyClass + '">' + escapeHtml((slot.shiny ? '✨ ' : '') + name) + '</span>' +
+        '<button type="button" class="bn-slot-move-btn" data-move-side="' + side + '" data-move-index="' + idx + '" title="Mover" aria-label="Mover slot ' + (idx + 1) + '">' +
+          '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false">' +
+            '<path d="M1.6 4.4h8.1M7.6 2.5l2.5 1.9-2.5 1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<path d="M12.4 9.6H4.3M6.4 7.7 3.9 9.6l2.5 1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '</svg>' +
+        '</button>' +
+      '</div>'
     );
   }).join('');
 }
@@ -1289,6 +1343,145 @@ function selectSlot(side, index) {
   persist();
 }
 
+function firstFilledStarterIndex(side) {
+  const list = Array.isArray(state[side]) ? state[side] : [];
+  const idx = list.findIndex(slot => slotHasData(slot) || String((slot && slot.species) || '').trim());
+  return idx >= 0 ? idx : 0;
+}
+
+function moveSlotBetweenGroups(side, fromGroup, fromIndex, toGroup, toIndex) {
+  if (!SIDES.includes(side)) return false;
+  const fromMax = groupSlotCount(fromGroup);
+  const toMax = groupSlotCount(toGroup);
+  const fi = parseInt(fromIndex, 10);
+  const ti = parseInt(toIndex, 10);
+  if (!fromMax || !toMax) return false;
+  if (!Number.isFinite(fi) || !Number.isFinite(ti)) return false;
+  if (fi < 0 || fi >= fromMax || ti < 0 || ti >= toMax) return false;
+  if (fromGroup === toGroup && fi === ti) return false;
+
+  persist();
+  ensureReserves();
+  const fromList = getGroupSlots(side, fromGroup);
+  const toList = getGroupSlots(side, toGroup);
+  if (!fromList || !toList) return false;
+
+  const movingActiveStarter = fromGroup === 'starter' && state.activeSlot[side] === fi;
+  const swapped = cloneSlot(fromList[fi]);
+  fromList[fi] = cloneSlot(toList[ti]);
+  toList[ti] = swapped;
+
+  if (movingActiveStarter) {
+    if (toGroup === 'starter') {
+      state.activeSlot[side] = ti;
+    } else {
+      const occupant = state[side][fi];
+      if (occupant && (slotHasData(occupant) || String(occupant.species || '').trim())) {
+        state.activeSlot[side] = fi;
+      } else {
+        state.activeSlot[side] = firstFilledStarterIndex(side);
+      }
+    }
+  } else if (toGroup === 'starter' && fromGroup === 'reserve' && state.activeSlot[side] === ti) {
+    state.activeSlot[side] = ti;
+  }
+
+  state.draft[side] = cloneSlot(state[side][state.activeSlot[side]] || emptySlot());
+  saveState();
+  renderSide(side);
+  renderSpeedComparison();
+  return true;
+}
+
+function resolveMoveReserveIndex(side, starterIndex) {
+  ensureReserves();
+  if (starterIndex >= 0 && starterIndex < RESERVE_COUNT) return starterIndex;
+  const emptyIdx = state.reserves[side].findIndex(slot => !slotHasData(slot) && !String((slot && slot.species) || '').trim());
+  return emptyIdx >= 0 ? emptyIdx : 0;
+}
+
+function handleSlotMoveClick(side, index) {
+  openMoveSlotModal(side, 'starter', index);
+}
+
+function moveSlotTypeBadges(slot) {
+  return [slot && slot.type1, slot && slot.type2]
+    .filter(type => TYPES.includes(type))
+    .map(type => '<span class="type-badge type-' + type + '">' + escapeHtml(type) + '</span>')
+    .join('');
+}
+
+function renderMoveSlotButton(slot, group, index, label) {
+  const data = cloneSlot(slot);
+  const isOrigin = pendingMove && pendingMove.group === group && pendingMove.index === index;
+  const name = data.species || 'Vazio';
+  const emptyClass = data.species ? '' : ' is-empty';
+  const originClass = isOrigin ? ' is-origin' : '';
+  const types = moveSlotTypeBadges(data);
+  return (
+    '<button type="button" class="bn-move-slot' + originClass + '" data-move-group="' + group + '" data-move-index="' + index + '"' +
+      (isOrigin ? ' aria-current="true"' : '') + '>' +
+      '<img src="' + getSpriteUrl(data.species, data.shiny) + '" alt="" onerror="this.src=\'' + QUESTION_SPRITE + '\'" />' +
+      '<span class="bn-move-slot-meta">' +
+        '<span class="bn-move-slot-top">' +
+          '<span class="bn-move-slot-index">' + label + '</span>' +
+          '<span class="bn-move-slot-name' + emptyClass + '">' + escapeHtml((data.shiny ? '✨ ' : '') + name) + '</span>' +
+          (isOrigin ? '<span class="bn-move-origin-tag">Origem</span>' : '') +
+        '</span>' +
+        (types ? '<span class="bn-move-slot-types">' + types + '</span>' : '') +
+      '</span>' +
+    '</button>'
+  );
+}
+
+function renderMoveSlotModal() {
+  if (!pendingMove) return;
+  ensureReserves();
+  const side = pendingMove.side;
+  const starterGrid = document.getElementById('moveStarterGrid');
+  const reserveGrid = document.getElementById('moveReserveGrid');
+  const title = document.getElementById('moveSlotTitle');
+  const hint = document.getElementById('moveSlotHint');
+  const sideLabel = side === 'ally' ? 'Aliado' : 'Inimigo';
+  const originLabel = pendingMove.group === 'reserve'
+    ? ('R' + (pendingMove.index + 1))
+    : ('#' + (pendingMove.index + 1));
+  if (title) title.textContent = 'Mover slot · ' + sideLabel;
+  if (hint) hint.textContent = 'Origem: ' + originLabel + ' (' + sideLabel + '). Escolha o destino entre titulares e reservas.';
+  if (starterGrid) {
+    starterGrid.innerHTML = (state[side] || []).map((slot, idx) => renderMoveSlotButton(slot, 'starter', idx, '#' + (idx + 1))).join('');
+  }
+  if (reserveGrid) {
+    reserveGrid.innerHTML = (state.reserves[side] || []).map((slot, idx) => renderMoveSlotButton(slot, 'reserve', idx, 'R' + (idx + 1))).join('');
+  }
+}
+
+function openMoveSlotModal(side, group, index) {
+  if (!SIDES.includes(side)) return;
+  const fromGroup = group === 'reserve' ? 'reserve' : 'starter';
+  const max = groupSlotCount(fromGroup);
+  const idx = parseInt(index, 10);
+  if (!Number.isFinite(idx) || idx < 0 || idx >= max) return;
+  persist();
+  pendingMove = { side, group: fromGroup, index: idx };
+  renderMoveSlotModal();
+  openModal('moveSlotModal');
+}
+
+function closeMoveSlotModal() {
+  pendingMove = null;
+  closeModal('moveSlotModal');
+}
+
+function applyMoveSlotDestination(toGroup, toIndex) {
+  if (!pendingMove) return;
+  const group = toGroup === 'reserve' ? 'reserve' : 'starter';
+  const idx = parseInt(toIndex, 10);
+  if (pendingMove.group === group && pendingMove.index === idx) return;
+  const moved = moveSlotBetweenGroups(pendingMove.side, pendingMove.group, pendingMove.index, group, idx);
+  if (moved) closeMoveSlotModal();
+}
+
 function applySpeciesAutofill(side, options) {
   const opts = options || {};
   const input = sideEl(side, 'Species');
@@ -1314,10 +1507,10 @@ function applySpeciesAutofill(side, options) {
       if (ability) ability.value = suggestAbility(entry.name);
     }
     if (!prevSlot.manualStats && entry.baseStats) {
-      const computed = calcLv50Stats(entry.baseStats);
-      state[side][idx].stats = cloneStats(computed);
+      const base = cloneStats(entry.baseStats);
+      state[side][idx].stats = base;
       state[side][idx].manualStats = false;
-      writeStatsToDom(side, computed);
+      writeStatsToDom(side, base);
     }
   }
 
@@ -1408,6 +1601,7 @@ function closeResetModal() {
 
 function clearBattleNotesSession() {
   state = emptyState();
+  ensureReserves();
   saveState();
   renderAll();
 }
@@ -1434,7 +1628,7 @@ function toHistorySlot(slot) {
   const entry = findSpeciesEntry(data.species);
   const stats = hasAnyStat(data.stats)
     ? cloneStats(data.stats)
-    : (entry && entry.baseStats ? { ...entry.baseStats } : { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
+    : (entry && entry.baseStats ? cloneStats(entry.baseStats) : { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   const type1 = data.type1 || (entry ? officialTypes(entry).type1 : '') || 'Normal';
   return {
     species: data.species,
@@ -1470,8 +1664,10 @@ function readRawTeamHistoryList() {
 }
 
 function persistEnemyTeamHistory(name, note) {
+  ensureReserves();
   const team = [];
   for (let i = 0; i < SLOT_COUNT; i++) team.push(toHistorySlot(state.enemy[i]));
+  for (let i = 0; i < RESERVE_COUNT; i++) team.push(toHistorySlot(state.reserves.enemy[i]));
   while (team.length < HISTORY_TEAM_SIZE) team.push(emptyHistorySlot());
   const entry = {
     id: makeHistoryId(),
@@ -1488,7 +1684,9 @@ function persistEnemyTeamHistory(name, note) {
 
 function saveEnemyTeamAndExit() {
   persist();
-  const hasEnemy = state.enemy.some(slot => String(slot.species || '').trim());
+  ensureReserves();
+  const hasEnemy = state.enemy.some(slot => String(slot.species || '').trim())
+    || state.reserves.enemy.some(slot => String(slot.species || '').trim());
   if (!hasEnemy) {
     setResetWarn('Preencha ao menos 1 Pokémon no time inimigo antes de salvar.');
     showToast('O time inimigo está vazio. Nada foi gravado.', true);
@@ -1592,7 +1790,7 @@ function hydrateImportedSlot(raw) {
   if (raw.stats && hasAnyStat(raw.stats)) {
     slot.stats = cloneStats(raw.stats);
   } else if (entry && entry.baseStats) {
-    slot.stats = raw.evs ? calcLv50StatsWithEvs(entry.baseStats, raw.evs, slot.level) : calcLv50Stats(entry.baseStats);
+    slot.stats = cloneStats(entry.baseStats);
   } else {
     slot.stats = emptyStats();
   }
@@ -1638,7 +1836,9 @@ function parseImportedPokemonBlock(block) {
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
-    if (line.startsWith('Ability: ') || line.startsWith('Trait: ')) {
+    if (/<!--\s*TWF_FUSION:/i.test(line)) {
+      continue;
+    } else if (line.startsWith('Ability: ') || line.startsWith('Trait: ')) {
       raw.ability = line.slice(line.indexOf(':') + 1).trim();
     } else if (/^Tera Type:\s*/i.test(line)) {
       raw.tera = line.replace(/^Tera Type:\s*/i, '').trim();
@@ -1691,24 +1891,30 @@ function historyDisplayName(entry) {
   return 'Time salvo';
 }
 
+function hydrateHistoryTeamSlot(slot) {
+  if (!slot || !String(slot.species || '').trim()) return emptySlot();
+  return hydrateImportedSlot({
+    species: slot.species,
+    type1: slot.type1,
+    type2: slot.type2,
+    tera: slot.tera,
+    level: slot.level,
+    stats: slot.stats,
+    evs: slot.evs,
+    ability: slot.ability,
+    item: slot.item,
+    moves: slot.moves,
+    shiny: slot.shiny || slot.isShiny,
+    keepImportedTypes: Boolean(slot.type1 || slot.type2)
+  });
+}
+
 function extractHistoryLeads(entry) {
   const teamSlots = Array.isArray(entry.team) ? entry.team : [];
-  const leads = teamSlots.slice(0, SLOT_COUNT).map(slot => hydrateImportedSlot({
-    species: slot && slot.species,
-    type1: slot && slot.type1,
-    type2: slot && slot.type2,
-    tera: slot && slot.tera,
-    level: slot && slot.level,
-    stats: slot && slot.stats,
-    evs: slot && slot.evs,
-    ability: slot && slot.ability,
-    item: slot && slot.item,
-    moves: slot && slot.moves,
-    shiny: slot && (slot.shiny || slot.isShiny),
-    keepImportedTypes: Boolean(slot && (slot.type1 || slot.type2))
-  }));
-  const reserves = teamSlots.slice(SLOT_COUNT, HISTORY_TEAM_SIZE).filter(slot => slot && String(slot.species || '').trim());
-  return { leads, reserveCount: reserves.length };
+  const leads = Array.from({ length: SLOT_COUNT }, (_, i) => hydrateHistoryTeamSlot(teamSlots[i]));
+  const reserves = Array.from({ length: RESERVE_COUNT }, (_, i) => hydrateHistoryTeamSlot(teamSlots[SLOT_COUNT + i]));
+  const reserveCount = reserves.filter(slot => slot && String(slot.species || '').trim()).length;
+  return { leads, reserves, reserveCount };
 }
 
 function setImportTab(tab) {
@@ -1770,7 +1976,7 @@ function openImportModal(side) {
   const area = document.getElementById('importSlotArea');
   const sideLabel = importTargetSide === 'ally' ? 'Aliado' : 'Inimigo';
   if (title) title.textContent = 'Import · ' + sideLabel;
-  if (hint) hint.textContent = 'Importe só no lado ' + sideLabel + '. Titulares ocupam os slots 1 a 6; reservas e excedentes são ignorados.';
+  if (hint) hint.textContent = 'Importe só no lado ' + sideLabel + '. Até 10 slots: titulares ocupam os slots 1 a 6 e reservas os slots 7 a 10. Excedentes acima de 10 são ignorados.';
   if (area) area.value = '';
   setImportTab('text');
   renderImportHistoryList();
@@ -1785,18 +1991,29 @@ function closeOverwriteModal() {
   closeModal('importOverwriteModal');
 }
 
-function occupiedImportIndexes(side, leads) {
-  return leads
+function occupiedImportIndexes(side, leads, reserves) {
+  ensureReserves();
+  const starterOccupied = (leads || [])
     .map((slot, idx) => (slot && slot.species ? idx : -1))
     .filter(idx => idx >= 0 && slotHasData(state[side][idx]));
+  const reserveOccupied = (reserves || [])
+    .map((slot, idx) => (slot && slot.species ? SLOT_COUNT + idx : -1))
+    .filter(idx => idx >= SLOT_COUNT && slotHasData(state.reserves[side][idx - SLOT_COUNT]));
+  return starterOccupied.concat(reserveOccupied);
 }
 
-function commitImport(side, leads) {
+function commitImport(side, leads, reserves) {
   persist();
-  leads.forEach((lead, idx) => {
+  ensureReserves();
+  (leads || []).forEach((lead, idx) => {
     if (!lead || !lead.species) return;
     const notes = state[side][idx] ? state[side][idx].notes : '';
     state[side][idx] = cloneSlot({ ...lead, notes });
+  });
+  (reserves || []).forEach((reserve, idx) => {
+    if (!reserve || !reserve.species) return;
+    const notes = state.reserves[side][idx] ? state.reserves[side][idx].notes : '';
+    state.reserves[side][idx] = cloneSlot({ ...reserve, notes });
   });
   state.activeSlot[side] = 0;
   state.draft[side] = cloneSlot(state[side][0]);
@@ -1806,13 +2023,14 @@ function commitImport(side, leads) {
 
 function finishImport(payload) {
   const side = payload.side;
-  const leads = payload.leads;
-  const filled = leads.filter(slot => slot && slot.species);
+  const leads = payload.leads || [];
+  const reserves = payload.reserves || [];
+  const filled = leads.concat(reserves).filter(slot => slot && slot.species);
   if (!filled.length) {
-    showToast('Nenhum titular válido encontrado para importar.', true);
+    showToast('Nenhum Pokémon válido encontrado para importar.', true);
     return;
   }
-  const occupied = occupiedImportIndexes(side, leads);
+  const occupied = occupiedImportIndexes(side, leads, reserves);
   pendingImport = payload;
   if (occupied.length) {
     const hint = document.getElementById('importOverwriteHint');
@@ -1833,14 +2051,11 @@ function applyPendingImport() {
   pendingImport = null;
   closeOverwriteModal();
   closeImportModal();
-  commitImport(payload.side, payload.leads);
-  if (payload.reserveCount > 0 || payload.extraCount > 0) {
-    const bits = [];
-    if (payload.reserveCount > 0) bits.push(payload.reserveCount + ' reserva(s) ignorada(s)');
-    if (payload.extraCount > 0) bits.push(payload.extraCount + ' excedente(s) ignorado(s)');
-    showToast('Import aplicado nos titulares. ' + bits.join(' · ') + '.', true);
+  commitImport(payload.side, payload.leads, payload.reserves);
+  if (payload.extraCount > 0) {
+    showToast('Import aplicado em até 10 slots (6 titulares + 4 reservas). ' + payload.extraCount + ' excedente(s) acima de 10 ignorado(s).', true);
   } else {
-    showToast('Titulares importados no lado ' + (payload.side === 'ally' ? 'Aliado' : 'Inimigo') + '.');
+    showToast('Time importado no lado ' + (payload.side === 'ally' ? 'Aliado' : 'Inimigo') + ' (até 10 slots: 6 titulares + 4 reservas).');
   }
 }
 
@@ -1855,7 +2070,8 @@ function applyImportFromModal() {
     }
     const extracted = extractHistoryLeads(entry);
     const leads = Array.from({ length: SLOT_COUNT }, (_, i) => extracted.leads[i] || emptySlot());
-    finishImport({ side, leads, reserveCount: extracted.reserveCount, extraCount: 0 });
+    const reserves = Array.from({ length: RESERVE_COUNT }, (_, i) => (extracted.reserves && extracted.reserves[i]) || emptySlot());
+    finishImport({ side, leads, reserves, reserveCount: extracted.reserveCount, extraCount: 0 });
     return;
   }
 
@@ -1865,11 +2081,13 @@ function applyImportFromModal() {
     return;
   }
   const leads = Array.from({ length: SLOT_COUNT }, (_, i) => parsed[i] || emptySlot());
+  const reserves = Array.from({ length: RESERVE_COUNT }, (_, i) => parsed[SLOT_COUNT + i] || emptySlot());
   finishImport({
     side,
     leads,
-    reserveCount: 0,
-    extraCount: Math.max(0, parsed.length - SLOT_COUNT)
+    reserves,
+    reserveCount: reserves.filter(slot => slot && slot.species).length,
+    extraCount: Math.max(0, parsed.length - (SLOT_COUNT + RESERVE_COUNT))
   });
 }
 
@@ -1946,6 +2164,18 @@ function bindSide(side) {
   const list = sideEl(side, 'SlotList');
   if (list) {
     list.addEventListener('click', event => {
+      const importBtn = event.target.closest('[data-import-index]');
+      if (importBtn) {
+        event.stopPropagation();
+        openSlotImportModal(importBtn.getAttribute('data-import-side') || side, importBtn.getAttribute('data-import-index'));
+        return;
+      }
+      const moveBtn = event.target.closest('.bn-slot-move-btn');
+      if (moveBtn) {
+        event.stopPropagation();
+        handleSlotMoveClick(moveBtn.getAttribute('data-move-side') || side, moveBtn.getAttribute('data-move-index'));
+        return;
+      }
       const btn = event.target.closest('.bn-slot-card');
       if (!btn) return;
       selectSlot(side, btn.dataset.slot);
@@ -1991,6 +2221,13 @@ function bindUi() {
     closeOverwriteModal();
   });
   document.getElementById('confirmImportOverwriteBtn')?.addEventListener('click', applyPendingImport);
+  document.getElementById('closeMoveSlotBtn')?.addEventListener('click', closeMoveSlotModal);
+  document.getElementById('cancelMoveSlotBtn')?.addEventListener('click', closeMoveSlotModal);
+  document.getElementById('moveSlotModal')?.addEventListener('click', event => {
+    const slotBtn = event.target.closest('.bn-move-slot');
+    if (!slotBtn) return;
+    applyMoveSlotDestination(slotBtn.getAttribute('data-move-group'), slotBtn.getAttribute('data-move-index'));
+  });
 
   document.getElementById('importTabs')?.addEventListener('click', event => {
     const btn = event.target.closest('[data-import-tab]');
@@ -2015,6 +2252,7 @@ function bindUi() {
         pendingImport = null;
         closeOverwriteModal();
       }
+      if (kind === 'move') closeMoveSlotModal();
     });
   });
 
@@ -2027,6 +2265,7 @@ function bindUi() {
     closeImportModal();
     pendingImport = null;
     closeOverwriteModal();
+    closeMoveSlotModal();
   });
 }
 

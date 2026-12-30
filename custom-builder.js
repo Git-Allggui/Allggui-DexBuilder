@@ -52,6 +52,11 @@ let teamHistory = [];
 let teamHistoryPersisted = true;
 let pendingHistoryImport = null;
 let importTxtSlotIndex = null;
+let pendingBuilderMoveIndex = null;
+
+const SLOT_MOVE_ICON = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1.6 4.4h8.1M7.6 2.5l2.5 1.9-2.5 1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.4 9.6H4.3M6.4 7.7 3.9 9.6l2.5 1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SLOT_IMPORT_ICON = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="M7 2.2v8.1M3.8 7.4 7 10.8l3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SLOT_COPY_ICON = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><rect x="4.1" y="3.4" width="6.6" height="8.1" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 3.4V2.5h3.1v.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M5.8 6.3h3.3M5.8 8.2h3.3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
 
 function defaultAdvancedFilters() {
   return {
@@ -101,7 +106,7 @@ function emptySlot() {
     shiny: false,
     stats: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
     evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-    ability: '', item: '', moves: ['', '', '', '']
+    ability: '', item: '', moves: ['', '', '', ''], fusion: ''
   };
 }
 
@@ -234,6 +239,7 @@ function initUiChrome() {
       if (!document.getElementById('slotImportModal')?.hidden) closeSlotImportModal();
       if (!document.getElementById('saveHistoryModal')?.hidden) closeSaveHistoryModal();
       if (!document.getElementById('teamHistoryModal')?.hidden) closeTeamHistoryModal();
+      if (!document.getElementById('builderMoveModal')?.hidden) closeBuilderMoveModal();
     }
   });
 }
@@ -490,7 +496,7 @@ async function loadAllShowdownScripts() {
   }
   if (normalizeDraftBlockedKeys()) saveDraftSession();
   if (window.BattleMovedex) {
-    const moveNames = Object.values(window.BattleMovedex).filter(m => m && m.name && !m.isNonstandard).map(m => m.name).sort();
+    const moveNames = Object.values(window.BattleMovedex).filter(m => m && m.name).map(m => m.name).sort();
     fillDatalist('movesList', moveNames);
   }
   if (window.BattleItems) {
@@ -847,6 +853,20 @@ function slotBst(p) {
   return (s.hp || 0) + (s.atk || 0) + (s.def || 0) + (s.spa || 0) + (s.spd || 0) + (s.spe || 0);
 }
 
+function createSlotIconButton(className, title, ariaLabel, iconHtml, onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.title = title;
+  btn.setAttribute('aria-label', ariaLabel);
+  btn.innerHTML = iconHtml;
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    onClick();
+  };
+  return btn;
+}
+
 function createSlotCard(p, idx, isBench) {
   const card = document.createElement('div');
   card.className = 'slot-card' + (isBench ? ' bench' : '') + (idx === activeSlot ? ' active' : '');
@@ -880,45 +900,91 @@ function createSlotCard(p, idx, isBench) {
   bstDiv.className = 'slot-bst';
   bstDiv.textContent = p.species ? ('BST ' + slotBst(p)) : 'BST —';
 
+  meta.append(nameDiv, typesDiv, bstDiv);
+
   const actions = document.createElement('div');
-  actions.className = 'slot-actions';
+  actions.className = 'slot-card-actions';
+  actions.append(
+    createSlotIconButton('slot-icon-btn slot-move-btn', 'Mover', 'Mover slot ' + (idx + 1), SLOT_MOVE_ICON, () => openBuilderMoveModal(idx)),
+    createSlotIconButton('slot-icon-btn import-slot-btn', 'Importar', 'Importar no slot ' + (idx + 1), SLOT_IMPORT_ICON, () => openSlotImportModal(idx)),
+    createSlotIconButton('slot-icon-btn copy-slot-btn', 'Copiar este Pokémon', 'Copiar este Pokémon', SLOT_COPY_ICON, () => copyShowdownSlot(idx))
+  );
 
-  const importBtn = document.createElement('button');
-  importBtn.type = 'button';
-  importBtn.className = 'import-slot-btn';
-  importBtn.textContent = 'Importar';
-  importBtn.title = 'Importar um Pokémon neste slot';
-  importBtn.setAttribute('aria-label', 'Importar um Pokémon neste slot');
-  importBtn.onclick = (e) => {
-    e.stopPropagation();
-    openSlotImportModal(idx);
-  };
-
-  const swapBtn = document.createElement('button');
-  swapBtn.type = 'button';
-  swapBtn.className = 'swap-btn';
-  swapBtn.textContent = isBench ? '⬆ Titular' : '⬇ Reserva';
-  swapBtn.onclick = (e) => {
-    e.stopPropagation();
-    swapBenchAndStarter(idx, isBench);
-  };
-
-  actions.append(importBtn, swapBtn);
-  meta.append(nameDiv, typesDiv, bstDiv, actions);
-
-  const copyBtn = document.createElement('button');
-  copyBtn.type = 'button';
-  copyBtn.className = 'copy-slot-btn';
-  copyBtn.textContent = '📋';
-  copyBtn.title = 'Copiar este Pokémon';
-  copyBtn.setAttribute('aria-label', 'Copiar este Pokémon');
-  copyBtn.onclick = (e) => {
-    e.stopPropagation();
-    copyShowdownSlot(idx);
-  };
-
-  card.append(img, meta, copyBtn);
+  card.append(img, meta, actions);
   return card;
+}
+
+function builderMoveSlotLabel(idx) {
+  return idx < 6 ? ('#' + (idx + 1)) : ('R' + (idx - 5));
+}
+
+function renderBuilderMoveSlotButton(p, idx) {
+  const isOrigin = pendingBuilderMoveIndex === idx;
+  const name = p && p.species ? ((p.shiny ? '✨ ' : '') + (p.nickname || p.species)) : 'Vazio';
+  const emptyClass = p && p.species ? '' : ' is-empty';
+  const types = p && p.species ? renderTypeBadges([p.type1, p.type2]) : '';
+  return (
+    '<button type="button" class="builder-move-slot' + (isOrigin ? ' is-origin' : '') + '" data-move-index="' + idx + '"' +
+      (isOrigin ? ' aria-current="true"' : '') + '>' +
+      '<img src="' + getSpriteUrl(p && p.species, p && p.shiny) + '" alt="" onerror="this.src=\'' + QUESTION_SPRITE + '\'" />' +
+      '<span class="builder-move-slot-meta">' +
+        '<span class="builder-move-slot-top">' +
+          '<span class="builder-move-slot-index">' + builderMoveSlotLabel(idx) + '</span>' +
+          '<span class="builder-move-slot-name' + emptyClass + '">' + escapeHtml(name) + '</span>' +
+          (isOrigin ? '<span class="builder-move-origin-tag">Origem</span>' : '') +
+        '</span>' +
+        (types ? '<span class="builder-move-slot-types">' + types + '</span>' : '') +
+      '</span>' +
+    '</button>'
+  );
+}
+
+function renderBuilderMoveModal() {
+  if (pendingBuilderMoveIndex === null) return;
+  const starterGrid = document.getElementById('builderMoveStarterGrid');
+  const reserveGrid = document.getElementById('builderMoveReserveGrid');
+  const hint = document.getElementById('builderMoveHint');
+  if (hint) hint.textContent = 'Origem: ' + builderMoveSlotLabel(pendingBuilderMoveIndex) + '. Escolha o destino entre titulares e reservas.';
+  if (starterGrid) {
+    starterGrid.innerHTML = team.slice(0, 6).map((p, idx) => renderBuilderMoveSlotButton(p, idx)).join('');
+  }
+  if (reserveGrid) {
+    reserveGrid.innerHTML = team.slice(6, 10).map((p, idx) => renderBuilderMoveSlotButton(p, idx + 6)).join('');
+  }
+}
+
+function openBuilderMoveModal(idx) {
+  const index = parseInt(idx, 10);
+  if (!Number.isFinite(index) || index < 0 || index >= team.length) return;
+  pendingBuilderMoveIndex = index;
+  renderBuilderMoveModal();
+  const modal = document.getElementById('builderMoveModal');
+  if (modal) modal.hidden = false;
+}
+
+function closeBuilderMoveModal() {
+  pendingBuilderMoveIndex = null;
+  const modal = document.getElementById('builderMoveModal');
+  if (modal) modal.hidden = true;
+}
+
+function moveBuilderSlots(fromIndex, toIndex) {
+  const from = parseInt(fromIndex, 10);
+  const to = parseInt(toIndex, 10);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
+  if (from < 0 || to < 0 || from >= team.length || to >= team.length || from === to) return false;
+  const temp = team[from];
+  team[from] = team[to];
+  team[to] = temp;
+  const nextActive = activeSlot === from ? to : (activeSlot === to ? from : activeSlot);
+  refreshBuilderAfterTeamChange(nextActive);
+  return true;
+}
+
+function applyBuilderMoveDestination(toIndex) {
+  if (pendingBuilderMoveIndex === null) return;
+  const moved = moveBuilderSlots(pendingBuilderMoveIndex, toIndex);
+  if (moved) closeBuilderMoveModal();
 }
 
 function swapBenchAndStarter(idx, isBench) {
@@ -991,6 +1057,7 @@ function formatAllgguiTwfPokemon(p) {
   const hexStats = [p.stats.hp || 1, p.stats.atk || 1, p.stats.def || 1, p.stats.spa || 1, p.stats.spd || 1, p.stats.spe || 1].map(toHex).join('');
   const header = 'z' + tCode + hexStats + ' (' + p.species + ')' + (p.item ? ' @ ' + p.item : '');
   const out = [header];
+  if (p.fusion) out.push('<!--TWF_FUSION:' + p.fusion + '-->');
   if (p.ability) out.push('Ability: ' + p.ability);
   if (p.level !== 100) out.push('Level: ' + p.level);
   if (p.shiny) out.push('Shiny: Yes');
@@ -1231,7 +1298,10 @@ function parseImportedPokemonBlock(block) {
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
-    if (line.startsWith('Ability: ') || line.startsWith('Trait: ')) {
+    const fusionMatch = line.match(/<!--\s*TWF_FUSION:([^>]+?)\s*-->/i);
+    if (fusionMatch) {
+      slot.fusion = fusionMatch[1].trim();
+    } else if (line.startsWith('Ability: ') || line.startsWith('Trait: ')) {
       slot.ability = line.slice(line.indexOf(':') + 1).trim();
     } else if (line.startsWith('Level: ')) {
       slot.level = Math.max(1, Math.min(100, parseInt(line.slice(7), 10) || 100));
@@ -1337,6 +1407,38 @@ function buildFullTeamExportText() {
   return getFilledTeamPokemon().map(formatPokemonForExport).join('\n\n');
 }
 
+function lookupSpeciesBaseStats(species) {
+  const sourceDex = (pokedexData && Object.keys(pokedexData).length > 0) ? pokedexData : (window.BattlePokedex || {});
+  const key = String(species || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const entry = sourceDex[key];
+  return (entry && entry.baseStats) || null;
+}
+
+function formatReadableStatLine(stats) {
+  const s = stats || {};
+  return STAT_KEYS.map(item => item.label + ' ' + (s[item.key] == null ? '—' : s[item.key])).join(' · ');
+}
+
+function buildReadableTeamSummary() {
+  return team.map((slot, idx) => {
+    if (!slotIsOccupied(slot)) return '';
+    const role = idx < 6 ? 'Titular' : 'Reserva';
+    const fusion = slot.fusion || (slot.nickname ? (slot.nickname + ' (' + slot.species + ')') : slot.species);
+    const types = [slot.type1, slot.type2].filter(Boolean).join(' / ') || '—';
+    const moves = (slot.moves || []).filter(Boolean).join(', ') || '—';
+    const baseStats = lookupSpeciesBaseStats(slot.species);
+    return [
+      'Slot ' + (idx + 1) + ' (' + role + ')',
+      'Espécie/Fusão: ' + fusion,
+      'Tipos: ' + types,
+      'Ability: ' + (slot.ability || '—'),
+      'Moves: ' + moves,
+      'Stats base: ' + formatReadableStatLine(baseStats),
+      'Stats editados: ' + formatReadableStatLine(slot.stats)
+    ].join('\n');
+  }).filter(Boolean).join('\n\n');
+}
+
 function fillImportTxtWithTeamExport() {
   const area = document.getElementById('importTxtArea');
   const filled = getFilledTeamPokemon();
@@ -1346,12 +1448,31 @@ function fillImportTxtWithTeamExport() {
   }
   const text = buildFullTeamExportText();
   if (area) area.value = text;
-  if (warnIfShowdownEvCap(filled)) {
-    showToast('⚠️ TXT gerado. O Showdown oficial limita EVs em 510.', 'warn');
-  } else {
-    showToast('✅ TXT do time (com reservas) preenchido no formato ' + (getExportFormat() === 'showdown' ? 'Showdown' : 'Allggui TWF') + '.');
-  }
+  copyTextToClipboardWithFallback(text).then(() => {
+    if (warnIfShowdownEvCap(filled)) {
+      showToast('⚠️ TXT copiado. O Showdown oficial limita EVs em 510.', 'warn');
+    } else {
+      showToast('✅ TXT do time (com reservas) copiado.');
+    }
+  }).catch(() => {
+    showToast('⚠️ Não foi possível copiar o TXT.', 'warn');
+  });
   return text;
+}
+
+function copyReadableTeamSummary() {
+  const text = buildReadableTeamSummary();
+  if (!text) {
+    showToast('⚠️ Nenhum Pokémon preenchido para resumir.', 'warn');
+    return;
+  }
+  const area = document.getElementById('importTxtArea');
+  if (area) area.value = text;
+  copyTextToClipboardWithFallback(text).then(() => {
+    showToast('✅ Resumo legível copiado.');
+  }).catch(() => {
+    showToast('⚠️ Não foi possível copiar o resumo.', 'warn');
+  });
 }
 
 function downloadTextFile(filename, text) {
@@ -1385,20 +1506,6 @@ function downloadTeamTxt() {
   } else {
     showToast('✅ Arquivo twf-team.txt baixado.');
   }
-}
-
-function copyImportTxt() {
-  const area = document.getElementById('importTxtArea');
-  const text = area ? area.value : '';
-  if (!String(text).trim()) {
-    showToast('⚠️ A caixa de texto está vazia.', 'warn');
-    return;
-  }
-  copyTextToClipboardWithFallback(text).then(() => {
-    showToast('✅ TXT copiado.');
-  }).catch(() => {
-    showToast('⚠️ Não foi possível copiar o TXT.', 'warn');
-  });
 }
 
 async function readPlainTextFile(file) {
@@ -1776,7 +1883,7 @@ function initTeamToolsUi() {
   document.getElementById('cancelSlotImportBtn')?.addEventListener('click', closeSlotImportModal);
   document.getElementById('applySlotImportBtn')?.addEventListener('click', applySlotImportFromModal);
   document.getElementById('exportTxtWithBenchBtn')?.addEventListener('click', fillImportTxtWithTeamExport);
-  document.getElementById('copyTxtBtn')?.addEventListener('click', copyImportTxt);
+  document.getElementById('readableSummaryBtn')?.addEventListener('click', copyReadableTeamSummary);
   document.getElementById('downloadTxtBtn')?.addEventListener('click', downloadTeamTxt);
   document.getElementById('importTxtFileBtn')?.addEventListener('click', () => {
     document.getElementById('importTxtFile')?.click();
@@ -1785,6 +1892,14 @@ function initTeamToolsUi() {
     const file = event.target.files && event.target.files[0];
     event.target.value = '';
     if (file) handleImportTxtFile(file);
+  });
+
+  document.getElementById('closeBuilderMoveBtn')?.addEventListener('click', closeBuilderMoveModal);
+  document.getElementById('cancelBuilderMoveBtn')?.addEventListener('click', closeBuilderMoveModal);
+  document.getElementById('builderMoveModal')?.addEventListener('click', (event) => {
+    const slotBtn = event.target.closest('.builder-move-slot');
+    if (!slotBtn) return;
+    applyBuilderMoveDestination(slotBtn.getAttribute('data-move-index'));
   });
 
   document.getElementById('saveTeamHistoryBtn')?.addEventListener('click', openSaveHistoryModal);
@@ -1821,6 +1936,7 @@ function initTeamToolsUi() {
       if (el.dataset.modalCancel === 'slotImport') closeSlotImportModal();
       if (el.dataset.modalCancel === 'saveHistory') closeSaveHistoryModal();
       if (el.dataset.modalCancel === 'history') closeTeamHistoryModal();
+      if (el.dataset.modalCancel === 'builderMove') closeBuilderMoveModal();
     });
   });
 }

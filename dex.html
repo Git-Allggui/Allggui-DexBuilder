@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pokédex — Then We Fight</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="dex.css" />
+</head>
+<body>
+  <nav class="page-nav" id="pageNav" aria-label="Páginas Then We Fight">
+    <div class="page-nav-left">
+      <a href="https://git-allggui.github.io/Allggui-TWF/" class="btn-hub">🏠 Voltar ao Hub</a>
+    </div>
+    <div class="page-nav-links" id="pageNavLinks">
+      <a href="./custom-builder.html" class="page-nav-link">🛠️ Teambuilder</a>
+      <a href="./battle-notes.html" class="page-nav-link">📝 Battle Notes</a>
+      <a href="./dex.html#builder" class="page-nav-link is-active" aria-current="page">📘 Pokédex</a>
+    </div>
+    <div class="page-nav-right"></div>
+  </nav>
+
+  <div class="dex-demo-banner" id="dexDemoBanner" role="status">Modo demonstração / dataset não conectado</div>
+
+  <header class="dex-hud" id="dexHud" aria-label="Abas da Pokédex">
+    <button type="button" class="dex-hud-btn is-active" data-tab="builder" aria-controls="panel-builder">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect x="5" y="7" width="22" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <path d="M10 16h12 M16 10v12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      Pokémon Builder
+    </button>
+    <button type="button" class="dex-hud-btn" data-tab="pokemon" aria-controls="panel-pokemon">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.4"/>
+        <path d="M3.4 16h25.2" fill="none" stroke="currentColor" stroke-width="2.4"/>
+        <circle cx="16" cy="16" r="4.2" fill="#0f172a" stroke="currentColor" stroke-width="2.2"/>
+        <path d="M3.8 14.2A12.4 12.4 0 0 1 28.2 14.2" fill="currentColor" opacity="0.22"/>
+      </svg>
+      Pokémon
+    </button>
+    <button type="button" class="dex-hud-btn" data-tab="moves" aria-controls="panel-moves">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="M6 22 L18 6 L21 9 L9 25 Z" fill="currentColor"/>
+        <path d="M19 8 L26 5 L27 8 L21 12 Z" fill="currentColor"/>
+        <path d="M8 24 L5 28 L10 26 Z" fill="currentColor"/>
+      </svg>
+      Moves
+    </button>
+    <button type="button" class="dex-hud-btn" data-tab="abilities" aria-controls="panel-abilities">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect x="11" y="3" width="10" height="5" rx="1.4" fill="currentColor"/>
+        <rect x="9" y="8" width="14" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <rect x="12" y="13" width="8" height="8" rx="1.5" fill="currentColor" opacity="0.85"/>
+        <path d="M16 14.4 v5.2 M13.4 17 h5.2" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      Abilities
+    </button>
+    <button type="button" class="dex-hud-btn" data-tab="items" aria-controls="panel-items">
+      <svg viewBox="0 0 36 32" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="16" r="8.2" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <circle cx="12" cy="16" r="3.2" fill="currentColor"/>
+        <path d="M20 10.5c4.8 0 8.6 2.4 8.6 5.5S24.8 21.5 20 21.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M20 13.2c2.8 0 5 1.2 5 2.8s-2.2 2.8-5 2.8" fill="none" stroke="currentColor" stroke-width="2"/>
+      </svg>
+      Itens
+    </button>
+  </header>
+
+  <main class="dex-main" id="dexMain">
+    <section class="dex-panel" id="panel-pokemon" data-panel="pokemon" hidden></section>
+    <section class="dex-panel" id="panel-moves" data-panel="moves" hidden></section>
+    <section class="dex-panel" id="panel-abilities" data-panel="abilities" hidden></section>
+    <section class="dex-panel" id="panel-items" data-panel="items" hidden></section>
+    <section class="dex-panel is-active" id="panel-builder" data-panel="builder"></section>
+  </main>
+
+  <div class="dex-modal" id="pokemonDetailModal" hidden>
+    <div class="dex-modal-backdrop" data-close-modal="detail"></div>
+    <div class="dex-modal-panel dex-detail-panel" role="dialog" aria-modal="true" aria-labelledby="pokemonDetailTitle">
+      <div class="dex-modal-head">
+        <div class="dex-detail-head-left">
+          <button type="button" class="dex-btn" id="pokemonDetailBackBtn" hidden>Voltar</button>
+          <h2 id="pokemonDetailTitle">Detalhes</h2>
+        </div>
+        <button type="button" class="dex-modal-close" data-close-modal="detail" aria-label="Fechar">×</button>
+      </div>
+      <div class="dex-modal-body" id="pokemonDetailBody"></div>
+    </div>
+  </div>
+
+  <div class="dex-modal" id="pokemonFilterModal" hidden>
+    <div class="dex-modal-backdrop" data-close-modal="pokemon"></div>
+    <div class="dex-modal-panel" role="dialog" aria-modal="true" aria-labelledby="pokemonFilterTitle">
+      <div class="dex-modal-head">
+        <h2 id="pokemonFilterTitle">Filtros de Pokémon</h2>
+        <button type="button" class="dex-modal-close" data-close-modal="pokemon" aria-label="Fechar">×</button>
+      </div>
+      <div class="dex-modal-body">
+        <div class="dex-field">
+          <span class="dex-block-title">Tipagem</span>
+          <div class="dex-check-row">
+            <label class="dex-check"><input type="radio" name="pokeTypeMode" value="" checked /> Qualquer</label>
+            <label class="dex-check"><input type="radio" name="pokeTypeMode" value="single" /> Única</label>
+            <label class="dex-check"><input type="radio" name="pokeTypeMode" value="dual" /> Dupla</label>
+          </div>
+        </div>
+        <div class="dex-grid-2">
+          <div class="dex-field">
+            <label for="pokeType1">Tipo 1 / incluso</label>
+            <select id="pokeType1"></select>
+          </div>
+          <div class="dex-field">
+            <label for="pokeType2">Tipo 2 / incluso</label>
+            <select id="pokeType2"></select>
+          </div>
+        </div>
+        <div class="dex-grid-2">
+          <div class="dex-field">
+            <label for="pokeNumMin">Dex Num mínimo</label>
+            <input id="pokeNumMin" type="number" min="0" max="9999" />
+          </div>
+          <div class="dex-field">
+            <label for="pokeNumMax">Dex Num máximo</label>
+            <input id="pokeNumMax" type="number" min="0" max="9999" />
+          </div>
+        </div>
+        <div class="dex-grid-3">
+          <div class="dex-field">
+            <label for="pokeStatKey">Stat</label>
+            <select id="pokeStatKey">
+              <option value="hp">HP</option>
+              <option value="atk">Atk</option>
+              <option value="def">Def</option>
+              <option value="spa">SpA</option>
+              <option value="spd">SpD</option>
+              <option value="spe" selected>Speed</option>
+            </select>
+          </div>
+          <div class="dex-field">
+            <label for="pokeStatOp">Operador</label>
+            <select id="pokeStatOp">
+              <option value=">=" selected>&gt;=</option>
+              <option value=">">&gt;</option>
+              <option value="<=">&lt;=</option>
+              <option value="<">&lt;</option>
+              <option value="=">=</option>
+            </select>
+          </div>
+          <div class="dex-field">
+            <label for="pokeStatVal">Valor</label>
+            <input id="pokeStatVal" type="number" min="0" max="255" placeholder="Ex: 100" />
+          </div>
+        </div>
+        <div class="dex-grid-3">
+          <div class="dex-field">
+            <label for="pokeGen">Geração</label>
+            <select id="pokeGen">
+              <option value="">Todas</option>
+              <option value="1">Gen 1</option>
+              <option value="2">Gen 2</option>
+              <option value="3">Gen 3</option>
+              <option value="4">Gen 4</option>
+              <option value="5">Gen 5</option>
+              <option value="6">Gen 6</option>
+              <option value="7">Gen 7</option>
+              <option value="8">Gen 8</option>
+              <option value="9">Gen 9</option>
+            </select>
+          </div>
+          <div class="dex-field">
+            <label for="pokeBstMin">BST mínimo</label>
+            <input id="pokeBstMin" type="number" min="0" max="2000" />
+          </div>
+          <div class="dex-field">
+            <label for="pokeBstMax">BST máximo</label>
+            <input id="pokeBstMax" type="number" min="0" max="2000" />
+          </div>
+        </div>
+        <div class="dex-field">
+          <span class="dex-block-title">Tags</span>
+          <div class="dex-check-row">
+            <label class="dex-check"><input type="checkbox" name="pokeTag" value="legendary" /> Lendário</label>
+            <label class="dex-check"><input type="checkbox" name="pokeTag" value="mythical" /> Mítico</label>
+            <label class="dex-check"><input type="checkbox" name="pokeTag" value="ultraBeast" /> Ultra Beast</label>
+            <label class="dex-check"><input type="checkbox" name="pokeTag" value="paradox" /> Paradoxo</label>
+          </div>
+        </div>
+      </div>
+      <div class="dex-modal-foot">
+        <button type="button" class="dex-btn" id="pokemonFilterClearBtn">Limpar</button>
+        <button type="button" class="dex-btn dex-btn-primary" id="pokemonFilterApplyBtn">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dex-modal" id="moveFilterModal" hidden>
+    <div class="dex-modal-backdrop" data-close-modal="moves"></div>
+    <div class="dex-modal-panel" role="dialog" aria-modal="true" aria-labelledby="moveFilterTitle">
+      <div class="dex-modal-head">
+        <h2 id="moveFilterTitle">Filtros de Moves</h2>
+        <button type="button" class="dex-modal-close" data-close-modal="moves" aria-label="Fechar">×</button>
+      </div>
+      <div class="dex-modal-body">
+        <div class="dex-field">
+          <span class="dex-block-title">Tipos</span>
+          <div class="dex-type-picks" id="moveTypePicks"></div>
+        </div>
+        <div class="dex-field">
+          <label for="moveCategory">Categoria</label>
+          <select id="moveCategory">
+            <option value="">Qualquer</option>
+            <option value="Physical">Physical</option>
+            <option value="Special">Special</option>
+            <option value="Status">Status</option>
+          </select>
+        </div>
+        <div class="dex-grid-2">
+          <div class="dex-field">
+            <label for="moveBpMin">BP mínimo</label>
+            <input id="moveBpMin" type="number" min="0" max="300" />
+          </div>
+          <div class="dex-field">
+            <label for="moveBpMax">BP máximo</label>
+            <input id="moveBpMax" type="number" min="0" max="300" />
+          </div>
+        </div>
+        <div class="dex-grid-2">
+          <div class="dex-field">
+            <label for="moveAccMin">ACC mínimo</label>
+            <input id="moveAccMin" type="number" min="0" max="100" />
+          </div>
+          <div class="dex-field">
+            <label for="moveAccMax">ACC máximo</label>
+            <input id="moveAccMax" type="number" min="0" max="100" />
+          </div>
+        </div>
+        <div class="dex-field">
+          <span class="dex-block-title">Interação com Abilities</span>
+          <div class="dex-check-row" id="moveAbilityChecks"></div>
+        </div>
+      </div>
+      <div class="dex-modal-foot">
+        <button type="button" class="dex-btn" id="moveFilterClearBtn">Limpar</button>
+        <button type="button" class="dex-btn dex-btn-primary" id="moveFilterApplyBtn">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dex-modal" id="builderSlotsModal" hidden>
+    <div class="dex-modal-backdrop" data-close-modal="builder-slots"></div>
+    <div class="dex-modal-panel" role="dialog" aria-modal="true" aria-labelledby="builderSlotsTitle">
+      <div class="dex-modal-head">
+        <h2 id="builderSlotsTitle">Slots do Builder</h2>
+        <button type="button" class="dex-modal-close" data-close-modal="builder-slots" aria-label="Fechar">×</button>
+      </div>
+      <div class="dex-modal-body">
+        <div class="dex-builder-slot-grid" id="builderSlotGrid"></div>
+      </div>
+      <div class="dex-modal-foot">
+        <button type="button" class="dex-btn" id="builderExportTeamBtn" title="Copiar time completo">↑↑↑</button>
+        <button type="button" class="dex-btn" id="builderResetAllBtn">Resetar todos os 10 slots</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dex-modal dex-builder-moves-modal" id="builderMovesModal" hidden>
+    <div class="dex-modal-backdrop" data-close-modal="builder-moves"></div>
+    <div class="dex-modal-panel dex-builder-moves-dialog" role="dialog" aria-modal="true" aria-labelledby="builderMovesTitle">
+      <div class="dex-modal-head">
+        <h2 id="builderMovesTitle">Moves</h2>
+        <button type="button" class="dex-modal-close" data-close-modal="builder-moves" aria-label="Fechar">×</button>
+      </div>
+      <div class="dex-modal-body" id="builderMovesModalBody"></div>
+    </div>
+  </div>
+
+  <datalist id="builderSpeciesList"></datalist>
+  <div class="dex-toast" id="dexToast" hidden></div>
+
+  <script src="dex-data.js" defer></script>
+  <script src="dex-filters.js" defer></script>
+  <script src="dex-app.js" defer></script>
+</body>
+</html>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Custom Teambuilder — Then We Fight</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="custom-builder.css?v=19" />
+  <link rel="stylesheet" href="custom-builder.css?v=20" />
 </head>
 <body>
   <nav class="page-nav" id="pageNav" aria-label="Páginas Then We Fight">
@@ -15,7 +15,7 @@
     <div class="page-nav-links" id="pageNavLinks">
       <a href="./custom-builder.html" class="page-nav-link is-active" aria-current="page">🛠️ Teambuilder</a>
       <a href="./battle-notes.html" class="page-nav-link">📝 Battle Notes</a>
-      <a href="./pokedex.html" class="page-nav-link">📘 Pokédex</a>
+      <a href="./dex.html#builder" class="page-nav-link">📘 Pokédex</a>
     </div>
     <div class="page-nav-right">
       <label class="export-format-wrap" for="exportFormatSelect" title="Formato de cópia do time e dos slots">
@@ -357,7 +357,7 @@
         <p class="adv-hint">Cole um Pokémon ou um time completo, ou importe um arquivo .txt. Aceita Allggui TWF (<code>zTipo1Tipo2HexStats</code>) e o formato oficial do Showdown. Import completo substitui o time inteiro; Import parcial começa no slot selecionado e gira pelos 10 slots.</p>
         <div class="import-txt-export-row">
           <button type="button" class="btn-session" id="exportTxtWithBenchBtn">Exportar TXT (com reservas)</button>
-          <button type="button" class="btn-session" id="copyTxtBtn">Copiar TXT</button>
+          <button type="button" class="btn-session" id="readableSummaryBtn">Resumo Legível</button>
           <button type="button" class="btn-session" id="downloadTxtBtn">Baixar .txt</button>
           <button type="button" class="btn-session" id="importTxtFileBtn">Importar arquivo .txt</button>
         </div>
@@ -373,6 +373,32 @@
       <div class="twf-modal-foot">
         <button type="button" class="btn-session" id="cancelImportTxtBtn">Cancelar</button>
         <button type="button" class="btn-primary" id="applyImportTxtBtn">Importar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="twf-modal" id="builderMoveModal" hidden>
+    <div class="twf-modal-backdrop" data-modal-cancel="builderMove"></div>
+    <div class="twf-modal-panel" role="dialog" aria-modal="true" aria-labelledby="builderMoveTitle">
+      <div class="twf-modal-head">
+        <h2 id="builderMoveTitle">Mover slot</h2>
+        <button type="button" class="twf-modal-close" id="closeBuilderMoveBtn" aria-label="Fechar">×</button>
+      </div>
+      <div class="twf-modal-body">
+        <p class="adv-hint" id="builderMoveHint">Escolha o destino. O slot de origem fica destacado.</p>
+        <div class="builder-move-columns">
+          <section class="builder-move-col" aria-labelledby="builderMoveStarterHeading">
+            <h3 id="builderMoveStarterHeading">Titulares (1–6)</h3>
+            <div id="builderMoveStarterGrid" class="builder-move-grid"></div>
+          </section>
+          <section class="builder-move-col" aria-labelledby="builderMoveReserveHeading">
+            <h3 id="builderMoveReserveHeading">Reservas (7–10)</h3>
+            <div id="builderMoveReserveGrid" class="builder-move-grid"></div>
+          </section>
+        </div>
+      </div>
+      <div class="twf-modal-foot">
+        <button type="button" class="btn-session" id="cancelBuilderMoveBtn">Cancelar</button>
       </div>
     </div>
   </div>
@@ -444,6 +470,6 @@
   <div class="toast" id="toast">✅ Time copiado! Cole no "Import from text" do Pokémon Showdown.</div>
 
   <script src="descriptions.js"></script>
-  <script src="custom-builder.js?v=17"></script>
+  <script src="custom-builder.js?v=18"></script>
 </body>
 </html>

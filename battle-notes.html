@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Battle Notes — Then We Fight</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="battle-notes.css?v=6" />
+  <link rel="stylesheet" href="battle-notes.css?v=8" />
 </head>
 <body>
   <nav class="page-nav" id="pageNav" aria-label="Páginas Then We Fight">
@@ -15,7 +15,7 @@
     <div class="page-nav-links" id="pageNavLinks">
       <a href="./custom-builder.html" class="page-nav-link">🛠️ Teambuilder</a>
       <a href="./battle-notes.html" class="page-nav-link is-active" aria-current="page">📝 Battle Notes</a>
-      <a href="./pokedex.html" class="page-nav-link">📘 Pokédex</a>
+      <a href="./dex.html#builder" class="page-nav-link">📘 Pokédex</a>
     </div>
     <div class="page-nav-right">
       <button type="button" class="btn-danger" id="resetSessionBtn">🔄 Resetar Sessão</button>
@@ -356,6 +356,50 @@
     </div>
   </div>
 
+  <div class="twf-modal" id="slotImportModal" hidden>
+    <div class="twf-modal-backdrop" data-modal-cancel="slotImport"></div>
+    <div class="twf-modal-panel twf-modal-panel-sm" role="dialog" aria-modal="true" aria-labelledby="slotImportTitle">
+      <div class="twf-modal-head">
+        <h2 id="slotImportTitle">Importar no Slot #1</h2>
+        <button type="button" class="twf-modal-close" id="closeSlotImportBtn" aria-label="Fechar">×</button>
+      </div>
+      <div class="twf-modal-body">
+        <p class="adv-hint">Cole o texto de 1 Pokémon ou de vários. O preenchimento começa no slot escolhido e gira pelos 10 slots. Aceita Showdown e Allggui TWF (<code>zTipo1Tipo2HexStats</code>).</p>
+        <textarea id="slotImportArea" class="import-txt-area" rows="10" placeholder="Cole o texto do Pokémon aqui..."></textarea>
+      </div>
+      <div class="twf-modal-foot">
+        <button type="button" class="btn-session" id="cancelSlotImportBtn">Cancelar</button>
+        <button type="button" class="btn-primary" id="applySlotImportBtn">Importar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="twf-modal" id="moveSlotModal" hidden>
+    <div class="twf-modal-backdrop" data-modal-cancel="move"></div>
+    <div class="twf-modal-panel" role="dialog" aria-modal="true" aria-labelledby="moveSlotTitle">
+      <div class="twf-modal-head">
+        <h2 id="moveSlotTitle">Mover slot</h2>
+        <button type="button" class="twf-modal-close" id="closeMoveSlotBtn" aria-label="Fechar">×</button>
+      </div>
+      <div class="twf-modal-body">
+        <p class="adv-hint" id="moveSlotHint">Escolha o destino. O slot de origem fica destacado.</p>
+        <div class="bn-move-columns">
+          <section class="bn-move-col" aria-labelledby="moveStarterHeading">
+            <h3 id="moveStarterHeading">Titulares (1–6)</h3>
+            <div id="moveStarterGrid" class="bn-move-grid"></div>
+          </section>
+          <section class="bn-move-col" aria-labelledby="moveReserveHeading">
+            <h3 id="moveReserveHeading">Reservas (7–10)</h3>
+            <div id="moveReserveGrid" class="bn-move-grid"></div>
+          </section>
+        </div>
+      </div>
+      <div class="twf-modal-foot">
+        <button type="button" class="btn-session" id="cancelMoveSlotBtn">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
   <div class="twf-modal" id="importOverwriteModal" hidden>
     <div class="twf-modal-backdrop" data-modal-cancel="overwrite"></div>
     <div class="twf-modal-panel twf-modal-panel-sm" role="dialog" aria-modal="true" aria-labelledby="importOverwriteTitle">
@@ -376,6 +420,6 @@
   <div class="toast" id="toast"></div>
 
   <script src="descriptions.js"></script>
-  <script src="battle-notes.js?v=9"></script>
+  <script src="battle-notes.js?v=11"></script>
 </body>
 </html>
