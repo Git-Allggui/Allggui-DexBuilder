@@ -1104,7 +1104,7 @@
         if (!memberKey || seenMembers[memberKey]) return;
         seenMembers[memberKey] = true;
 
-        var data = global.DexData.getLearnset ? global.DexData.getLearnset(member, {}) : { moves: [] };
+        var data = global.DexData.getLearnset ? global.DexData.getLearnset(member, { allGens: true }) : { moves: [] };
         (data.moves || []).forEach(function (row) {
           var move = (global.DexData.getMoveById && global.DexData.getMoveById(row.id || row.name)) || row;
           if (!move || !move.name) return;
