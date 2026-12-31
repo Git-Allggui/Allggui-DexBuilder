@@ -1145,6 +1145,11 @@ body.dex-builder-lock .dex-main {
   grid-template-rows: auto 1fr;
 }
 
+#builderSlotsModal .dex-modal-panel {
+  width: min(1320px, 96vw);
+  max-height: min(90vh, 920px);
+}
+
 .dex-detail-head-left {
   display: flex;
   align-items: center;
@@ -1408,6 +1413,9 @@ body.dex-modal-open { overflow: hidden; }
 }
 
 @media (max-width: 820px) {
+  #builderSlotsModal .dex-modal-body {
+    grid-template-columns: 1fr;
+  }
   .page-nav { grid-template-columns: 1fr; }
   .page-nav-left, .page-nav-right, .page-nav-links { justify-content: center; }
   .dex-hud { top: auto; position: sticky; }
@@ -1509,4 +1517,165 @@ body.dex-modal-open { overflow: hidden; }
   color: inherit;
   cursor: pointer;
   text-align: left;
+}
+
+.dex-builder-slot-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 126px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-dark);
+  color: var(--text);
+}
+
+.dex-builder-slot-card.is-active {
+  border-color: var(--accent);
+}
+
+.dex-builder-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dex-builder-slot-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+
+.dex-builder-slot-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid #0284c7;
+  background: #0369a1;
+  color: #f0f9ff;
+  font-weight: 800;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.dex-builder-slot-send-btn:hover {
+  background: var(--accent);
+  color: #0f172a;
+}
+
+.dex-builder-reset-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+#builderSlotsModal .dex-modal-body {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.dex-tb-side-panel {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  max-height: calc(90vh - 140px);
+  overflow-y: auto;
+}
+
+#builderSlotsModal .dex-builder-slot-face img {
+  height: 88px;
+}
+
+.dex-tb-side-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.dex-tb-side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dex-tb-side-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(30, 41, 59, 0.65);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dex-tb-side-slot.is-target {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.dex-tb-slot-num {
+  font-weight: 700;
+  min-width: 18px;
+}
+
+.dex-tb-slot-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.dex-tb-slot-sprite {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.dex-tb-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dex-tb-slot-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.dex-tb-slot-types .type-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+}
+
+.dex-tb-slot-bst {
+  font-size: 11px;
+  opacity: 0.85;
 }

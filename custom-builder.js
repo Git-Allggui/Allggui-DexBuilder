@@ -137,7 +137,11 @@ function normalizeSlot(slot) {
 function parseStoredTeam(key) {
   try {
     const raw = JSON.parse(localStorage.getItem(key) || 'null');
-    if (Array.isArray(raw) && raw.length === 10) return raw.map(normalizeSlot);
+    if (Array.isArray(raw) && raw.length > 0) {
+      const slots = raw.slice(0, 10).map(normalizeSlot);
+      while (slots.length < 10) slots.push(emptySlot());
+      return slots;
+    }
   } catch (e) {}
   return null;
 }
@@ -222,6 +226,32 @@ function initUiChrome() {
 
   window.addEventListener('resize', updateStickyOffsets);
   window.addEventListener('load', updateStickyOffsets);
+
+  window.addEventListener('pageshow', syncTeamFromStorage);
+  window.addEventListener('storage', (event) => {
+    if (event.key === TEAM_STORAGE_PRIMARY || event.key === TEAM_STORAGE_FALLBACK) {
+      syncTeamFromStorage();
+    }
+  });
+
+   function syncTeamFromStorage() {
+  const latest = loadSavedTeam();
+  if (!latest) return;
+  const currentJson = JSON.stringify(team);
+  const latestJson = JSON.stringify(latest);
+  if (latestJson === currentJson) return;
+  team = latest;
+  if (activeSlot < 0 || activeSlot >= team.length) activeSlot = 0;
+  renderTeamBar();
+  loadSlotToEditor(activeSlot);
+}
+
+
+  window.addEventListener('focus', syncTeamFromStorage);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncTeamFromStorage();
+  });
+
   const nav = document.getElementById('pageNav');
   if (nav && typeof ResizeObserver === 'function') {
     new ResizeObserver(updateStickyOffsets).observe(nav);
@@ -253,6 +283,7 @@ async function init() {
   loadTeamHistory();
   updateDraftRollLabels();
   populateSelects();
+  bindEditorPersistence();
   buildTypePickers();
   buildStatRows();
   renderTeamBar();
@@ -848,6 +879,30 @@ function saveCurrentSlot() {
   renderTeamBar();
 }
 
+function bindEditorPersistence() {
+  const speciesInput = document.getElementById('speciesInput');
+  if (speciesInput) {
+    speciesInput.addEventListener('change', onSpeciesChange);
+    speciesInput.addEventListener('blur', () => {
+      onSpeciesChange();
+      saveCurrentSlot();
+    });
+  }
+
+  ['nicknameInput', 'levelInput', 'natureSelect', 'abilityInput', 'itemInput', 'move1', 'move2', 'move3', 'move4']
+    .forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', saveCurrentSlot);
+      el.addEventListener('blur', saveCurrentSlot);
+    });
+
+  const shinyCheckbox = document.getElementById('shinyInput') || document.getElementById('isShiny');
+  if (shinyCheckbox) {
+    shinyCheckbox.addEventListener('change', saveCurrentSlot);
+  }
+}
+
 function slotBst(p) {
   const s = (p && p.stats) || {};
   return (s.hp || 0) + (s.atk || 0) + (s.def || 0) + (s.spa || 0) + (s.spd || 0) + (s.spe || 0);
@@ -1027,10 +1082,13 @@ function resetSlot() {
 }
 
 function persist() {
-  const payload = JSON.stringify(team);
-  localStorage.setItem(TEAM_STORAGE_PRIMARY, payload);
-  localStorage.setItem(TEAM_STORAGE_FALLBACK, payload);
+  try {
+    const payload = JSON.stringify(team);
+    localStorage.setItem(TEAM_STORAGE_PRIMARY, payload);
+    localStorage.setItem(TEAM_STORAGE_FALLBACK, payload);
+  } catch (e) {}
 }
+
 
 function showToast(message, kind) {
   const toast = document.getElementById('toast');
@@ -1301,8 +1359,14 @@ function parseImportedPokemonBlock(block) {
     const fusionMatch = line.match(/<!--\s*TWF_FUSION:([^>]+?)\s*-->/i);
     if (fusionMatch) {
       slot.fusion = fusionMatch[1].trim();
+    } else if (/^Item:\s*/i.test(line)) {
+      const rawItem = line.replace(/^Item:\s*/i, '').trim();
+      if (!slot.item && rawItem && !/^(none|nenhum|-|null)$/i.test(rawItem)) {
+        slot.item = rawItem;
+      }
     } else if (line.startsWith('Ability: ') || line.startsWith('Trait: ')) {
       slot.ability = line.slice(line.indexOf(':') + 1).trim();
+
     } else if (line.startsWith('Level: ')) {
       slot.level = Math.max(1, Math.min(100, parseInt(line.slice(7), 10) || 100));
     } else if (/^Shiny:\s*Yes$/i.test(line)) {

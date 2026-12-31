@@ -1415,14 +1415,170 @@
     return html + '</span>';
   }
 
-  function renderBuilderSlotGrid() {
-    var wrap = $('builderSlotGrid');
-    if (!wrap) return;
-    var builder = ensureBuilderState();
-    wrap.innerHTML = builder.slots.map(function (slot, index) {
-      return '<button type="button" class="dex-builder-slot-btn' + (index === builder.active ? ' is-active' : '') + '" data-builder-slot="' + index + '">Slot ' + (index + 1) + builderSlotFusionHtml(slot) + '</button>';
-    }).join('');
+  var TEAMBUILDER_PRIMARY_KEY = 'customFusionTeamV3';
+var TEAMBUILDER_FALLBACK_KEY = 'customFusionTeamV4';
+var TEAMBUILDER_ACTIVE_KEY = 'customFusionActiveSlot';
+
+function emptyTeambuilderSlot() {
+  return {
+    species: '', nickname: '', type1: 'Normal', type2: '', level: 50,
+    tera: 'Normal', nature: 'Hardy', shiny: false,
+    stats: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+    evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+    ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+    ability: '', item: '', moves: ['', '', '', ''], fusion: null
+  };
+}
+
+function builderSlotToTeambuilderSlot(slot) {
+  var base = emptyTeambuilderSlot();
+  if (!slot || !slot.species) return base;
+  var main = findBuilderPokemon(slot.species);
+  var mainId = main && main.id ? main.id : (global.DexData && global.DexData.toId ? global.DexData.toId(slot.species) : '');
+  var partnerId = (slot.pool || []).filter(function (id) { return id && id !== mainId; })[0];
+  var partner = partnerId ? findBuilderPokemon(partnerId) : null;
+  var t1 = slot.type1 || (main && main.types && main.types[0]) || 'Normal';
+  var stats = {};
+  BUILDER_STATS.forEach(function (stat) {
+    var val = slot.stats && slot.stats[stat.key] !== '' ? Number(slot.stats[stat.key]) : 0;
+    stats[stat.key] = Number.isFinite(val) ? val : 0;
+  });
+  return {
+    species: (main && main.name) || slot.species, nickname: '', type1: t1, type2: slot.type2 || '',
+    level: 50, tera: t1, nature: 'Hardy', shiny: false, stats: stats,
+    evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+    ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+    ability: slot.ability || '', item: slot.item || '',
+    moves: [0, 1, 2, 3].map(function (i) { return (slot.moves && slot.moves[i]) || ''; }),
+    fusion: partner ? { species: partner.name, id: partner.id } : null
+  };
+}
+
+function readTeambuilderSlots() {
+  var raw = readBuilderStore(TEAMBUILDER_PRIMARY_KEY, null);
+  if (!Array.isArray(raw)) raw = readBuilderStore(TEAMBUILDER_FALLBACK_KEY, null);
+  var list = Array.isArray(raw) ? raw.slice(0, 10) : [];
+  while (list.length < 10) list.push(emptyTeambuilderSlot());
+  return list;
+}
+
+function writeTeambuilderSlots(slots) {
+  var current = readTeambuilderSlots();
+  var normalized = slots.slice(0, 10).map(function (entry, idx) {
+    var prev = current[idx] || emptyTeambuilderSlot();
+    return Object.assign({}, emptyTeambuilderSlot(), prev, entry || {});
+  });
+  writeBuilderStore(TEAMBUILDER_PRIMARY_KEY, normalized);
+  writeBuilderStore(TEAMBUILDER_FALLBACK_KEY, normalized);
+}
+
+
+function getTeambuilderActiveIndex() {
+  var idx = Number(readBuilderStore(TEAMBUILDER_ACTIVE_KEY, 0));
+  return Number.isFinite(idx) && idx >= 0 && idx < 10 ? idx : 0;
+}
+
+function getBuilderTeambuilderTarget() {
+  var builder = ensureBuilderState();
+  if (typeof builder.teambuilderTarget !== 'number') {
+    builder.teambuilderTarget = getTeambuilderActiveIndex();
   }
+  return builder.teambuilderTarget;
+}
+
+function renderTeambuilderSidePanel() {
+  var modal = $('builderSlotsModal');
+  if (!modal) return;
+  var body = modal.querySelector('.dex-modal-body');
+  if (!body) return;
+  var side = $('builderTeambuilderPanel');
+  if (!side) {
+    side = document.createElement('aside');
+    side.id = 'builderTeambuilderPanel';
+    side.className = 'dex-tb-side-panel';
+    body.insertBefore(side, body.firstChild);
+  }
+  var targetIdx = getBuilderTeambuilderTarget();
+  var team = readTeambuilderSlots();
+  side.innerHTML =
+    '<div class="dex-tb-side-head"><strong>Teambuilder</strong><span>Destino: Slot ' + (targetIdx + 1) + '</span></div>' +
+    '<div class="dex-tb-side-list">' +
+    team.map(function (entry, idx) {
+      var active = idx === targetIdx ? ' is-target' : '';
+      var hasSpecies = Boolean(entry && entry.species);
+      var poke = hasSpecies ? findBuilderPokemon(entry.species) : null;
+      var spriteSrc = (poke && poke.sprite) || fallbackSrc('pokemon');
+      var types = [
+        (entry && entry.type1) || (poke && poke.types && poke.types[0]) || '',
+        (entry && entry.type2) || (poke && poke.types && poke.types[1]) || ''
+      ].filter(Boolean);
+      var bstValue = (poke && poke.bst != null) ? poke.bst : null;
+      if (bstValue == null && entry && entry.stats) {
+        var sum = BUILDER_STATS.reduce(function (acc, st) {
+          var n = Number(entry.stats[st.key]);
+          return acc + (Number.isFinite(n) ? n : 0);
+        }, 0);
+        if (sum > 0) bstValue = sum;
+      }
+      var fusionName = entry && entry.fusion && entry.fusion.species ? ' + ' + entry.fusion.species : '';
+      var badgesHtml = types.map(function (t) { return typeBadge(t); }).join('');
+      return '<button type="button" class="dex-tb-side-slot' + active + '" data-tb-target-slot="' + idx + '">' +
+        '<span class="dex-tb-slot-num">' + (idx + 1) + '</span>' +
+        (hasSpecies
+          ? '<img class="dex-tb-slot-sprite" src="' + escapeHtml(spriteSrc) + '" alt="" onerror="this.onerror=null;this.src=\'' + fallbackSrc('pokemon') + '\'" />' +
+            '<span class="dex-tb-slot-info">' +
+              '<span class="dex-tb-slot-name">' + escapeHtml(entry.species + fusionName) + '</span>' +
+              (badgesHtml ? '<span class="dex-tb-slot-types">' + badgesHtml + '</span>' : '') +
+              (bstValue != null ? '<span class="dex-tb-slot-bst">BST ' + escapeHtml(String(bstValue)) + '</span>' : '') +
+            '</span>'
+          : '<span class="dex-tb-slot-name">Vazio</span>') +
+      '</button>';
+    }).join('') +
+    '</div>';
+}
+
+
+function sendBuilderSlotToTeambuilder(slotIndex) {
+  var builder = ensureBuilderState();
+  var src = builder.slots[slotIndex];
+  if (!src) return;
+  var targetIdx = getBuilderTeambuilderTarget();
+  var label = src.species ? (src.species + ' (Slot ' + (slotIndex + 1) + ')') : ('Slot ' + (slotIndex + 1) + ' vazio');
+  if (!global.confirm('Enviar ' + label + ' para o Slot ' + (targetIdx + 1) + ' do Teambuilder?')) return;
+  var team = readTeambuilderSlots();
+  team[targetIdx] = builderSlotToTeambuilderSlot(src);
+  writeTeambuilderSlots(team);
+  renderTeambuilderSidePanel();
+  showDexToast('Slot ' + (slotIndex + 1) + ' enviado ao Teambuilder (Slot ' + (targetIdx + 1) + ')');
+}
+
+function sendAllBuilderSlotsToTeambuilder() {
+  var builder = ensureBuilderState();
+  if (!global.confirm('Enviar todos os 10 slots do Builder para o Teambuilder? Isso substituirá o time atual do Teambuilder.')) return;
+  writeTeambuilderSlots(builder.slots.slice(0, 10).map(builderSlotToTeambuilderSlot));
+  renderTeambuilderSidePanel();
+  showDexToast('Todos os 10 slots enviados ao Teambuilder');
+}
+
+  function renderBuilderSlotGrid() {
+  var wrap = $('builderSlotGrid');
+  if (!wrap) return;
+  var builder = ensureBuilderState();
+  wrap.innerHTML = builder.slots.map(function (slot, index) {
+    var activeClass = index === builder.active ? ' is-active' : '';
+    return (
+      '<div class="dex-builder-slot-card' + activeClass + '">' +
+        '<div class="dex-builder-slot-head">' +
+          '<button type="button" class="dex-builder-slot-select" data-builder-slot="' + index + '">Slot ' + (index + 1) + '</button>' +
+          '<button type="button" class="dex-builder-slot-send-btn" data-send-teambuilder-slot="' + index + '" title="Enviar para o Teambuilder" aria-label="Enviar Slot ' + (index + 1) + ' para o Teambuilder">↑</button>' +
+        '</div>' +
+        '<button type="button" class="dex-builder-slot-select" data-builder-slot="' + index + '">' + builderSlotFusionHtml(slot) + '</button>' +
+      '</div>'
+    );
+  }).join('');
+  renderTeambuilderSidePanel();
+}
+
 
   function syncBuilderForm() {
     var slot = currentBuilderSlot();
@@ -1474,7 +1630,6 @@
       '<div class="dex-builder-split">' +
         '<section class="dex-builder-col" id="builderLeftCol">' +
           '<div class="dex-builder-toolbar">' +
-            '<button type="button" class="dex-builder-icon-btn" id="builderExportSlotBtn" title="Copiar slot">↑</button>' +
             '<button type="button" class="dex-builder-icon-btn" id="builderSlotsBtn" title="Trocar slot">⇄</button>' +
             '<button type="button" class="dex-builder-icon-btn" id="builderResetSlotBtn" title="Resetar slot atual">↻</button>' +
             '<button type="button" class="dex-builder-icon-btn" id="builderPoolBtn" title="Pool">...</button>' +
@@ -1614,17 +1769,12 @@
       ev.preventDefault();
       if (addBuilderPoolEntry(ev.target.value)) ev.target.value = '';
     });
-    $('builderExportSlotBtn').addEventListener('click', function () {
-      readBuilderForm();
-      var builder = ensureBuilderState();
-      copyBuilderText(builderSlotText(currentBuilderSlot()));
-    });
-    $('builderSlotsBtn').addEventListener('click', function () {
+        if ($('builderSlotsBtn')) $('builderSlotsBtn').addEventListener('click', function () {
       readBuilderForm();
       renderBuilderSlotGrid();
-      $('builderSlotsModal').hidden = false;
+      if ($('builderSlotsModal')) $('builderSlotsModal').hidden = false;
     });
-    $('builderResetSlotBtn').addEventListener('click', function () {
+    if ($('builderResetSlotBtn')) $('builderResetSlotBtn').addEventListener('click', function () {
       if (!global.confirm('Resetar o slot atual?')) return;
       var builder = ensureBuilderState();
       builder.slots[builder.active] = emptyBuilderSlot();
@@ -1633,11 +1783,11 @@
       syncBuilderForm();
       renderBuilderPoolViews();
     });
-    $('builderSprite').addEventListener('click', function () {
+    if ($('builderSprite')) $('builderSprite').addEventListener('click', function () {
       readBuilderForm();
       addBuilderPoolEntry(currentBuilderSlot().species);
     });
-    $('builderPoolBtn').addEventListener('click', function () {
+    if ($('builderPoolBtn')) $('builderPoolBtn').addEventListener('click', function () {
       ensureBuilderState().panel = { kind: 'pool', field: '' };
       renderBuilderRightPanel();
     });
@@ -1651,8 +1801,10 @@
       persistBuilderState();
       if (pokemon) syncBuilderForm();
     }
-    $('builderSpecies').addEventListener('change', onBuilderSpeciesPick);
-    $('builderSpecies').addEventListener('input', onBuilderSpeciesPick);
+    if ($('builderSpecies')) {
+      $('builderSpecies').addEventListener('change', onBuilderSpeciesPick);
+      $('builderSpecies').addEventListener('input', onBuilderSpeciesPick);
+    }
   }
 
   var MOUNTERS = {
@@ -1720,11 +1872,11 @@
         if (appState.mounted.builder) renderBuilderRightPanel();
       }
     });
-    $('pokemonDetailBackBtn').addEventListener('click', function () {
+      if ($('pokemonDetailBackBtn')) $('pokemonDetailBackBtn').addEventListener('click', function () {
       var prev = appState.detailHistory.pop();
       if (prev) openPokemonDetail(prev, false);
     });
-    $('pokemonDetailBody').addEventListener('click', function (ev) {
+        if ($('pokemonDetailBody')) $('pokemonDetailBody').addEventListener('click', function (ev) {
       var formeBtn = ev.target.closest('[data-forme-id]');
       if (formeBtn) {
         openPokemonDetail(formeBtn.getAttribute('data-forme-id'), false);
@@ -1752,8 +1904,24 @@
         if (appState.builder) appState.builder.panel = { kind: 'pool', field: '' };
       }
     });
+    
+    if ($('builderSlotsModal')) {
+      $('builderSlotsModal').addEventListener('click', function (ev) {
+        var targetBtn = ev.target.closest('[data-tb-target-slot]');
+        if (!targetBtn) return;
+        var builder = ensureBuilderState();
+        builder.teambuilderTarget = Number(targetBtn.getAttribute('data-tb-target-slot')) || 0;
+        renderTeambuilderSidePanel();
+      });
+    }
+
     if ($('builderSlotGrid')) {
       $('builderSlotGrid').addEventListener('click', function (ev) {
+              var sendBtn = ev.target.closest('[data-send-teambuilder-slot]');
+      if (sendBtn) {
+        sendBuilderSlotToTeambuilder(Number(sendBtn.getAttribute('data-send-teambuilder-slot')) || 0);
+        return;
+      }
         var btn = ev.target.closest('[data-builder-slot]');
         if (!btn) return;
         var builder = ensureBuilderState();
@@ -1765,13 +1933,13 @@
         $('builderSlotsModal').hidden = true;
       });
     }
+    
     if ($('builderExportTeamBtn')) {
       $('builderExportTeamBtn').addEventListener('click', function () {
-        var builder = ensureBuilderState();
-        var text = builder.slots.map(builderSlotText).filter(Boolean).join('\n\n');
-        copyBuilderText(text);
+        sendAllBuilderSlotsToTeambuilder();
       });
     }
+
     if ($('builderResetAllBtn')) {
       $('builderResetAllBtn').addEventListener('click', function () {
         if (!global.confirm('Resetar todos os 10 slots?')) return;
@@ -1811,17 +1979,17 @@
         syncBuilderForm();
       });
     }
-    $('pokemonFilterApplyBtn').addEventListener('click', function () {
+        if ($('pokemonFilterApplyBtn')) $('pokemonFilterApplyBtn').addEventListener('click', function () {
       var query = appState.pokemonFilters.query;
       var sort = appState.pokemonFilters.sort;
       appState.pokemonFilters = readPokemonModal();
       appState.pokemonFilters.query = query;
       appState.pokemonFilters.sort = sort;
       appState.visibleCount.pokemon = CHUNK_SIZE;
-      $('pokemonFilterModal').hidden = true;
+      if ($('pokemonFilterModal')) $('pokemonFilterModal').hidden = true;
       if (appState.mounted.pokemon) renderPokemonList();
     });
-    $('pokemonFilterClearBtn').addEventListener('click', function () {
+    if ($('pokemonFilterClearBtn')) $('pokemonFilterClearBtn').addEventListener('click', function () {
       var query = appState.pokemonFilters.query;
       var sort = appState.pokemonFilters.sort;
       appState.pokemonFilters = global.DexFilters.defaultPokemonFilters();
@@ -1829,11 +1997,11 @@
       appState.pokemonFilters.sort = sort;
       writePokemonModal(appState.pokemonFilters);
     });
-    $('moveFilterApplyBtn').addEventListener('click', function () {
+    if ($('moveFilterApplyBtn')) $('moveFilterApplyBtn').addEventListener('click', function () {
       var builderMovesOpen = appState.tab === 'builder' && appState.builder && appState.builder.panel && appState.builder.panel.kind === 'moves';
       if (builderMovesOpen) {
         appState.builderMoveFilters = readMoveModal();
-        $('moveFilterModal').hidden = true;
+        if ($('moveFilterModal')) $('moveFilterModal').hidden = true;
         renderBuilderMovesModal();
         return;
       }
@@ -1841,10 +2009,10 @@
       appState.moveFilters = readMoveModal();
       appState.moveFilters.query = query;
       appState.visibleCount.moves = CHUNK_SIZE;
-      $('moveFilterModal').hidden = true;
+      if ($('moveFilterModal')) $('moveFilterModal').hidden = true;
       if (appState.mounted.moves) renderMoveList();
     });
-    $('moveFilterClearBtn').addEventListener('click', function () {
+    if ($('moveFilterClearBtn')) $('moveFilterClearBtn').addEventListener('click', function () {
       var builderMovesOpen = appState.tab === 'builder' && appState.builder && appState.builder.panel && appState.builder.panel.kind === 'moves';
       if (builderMovesOpen) {
         appState.builderMoveFilters = global.DexFilters.defaultMoveFilters();
@@ -1857,7 +2025,7 @@
       appState.moveFilters.query = query;
       writeMoveModal(appState.moveFilters);
     });
-    $('moveTypePicks').addEventListener('click', function (ev) {
+    if ($('moveTypePicks')) $('moveTypePicks').addEventListener('click', function (ev) {
       var btn = ev.target.closest('[data-move-type]');
       if (!btn) return;
       btn.classList.toggle('is-active');
@@ -1872,7 +2040,45 @@
 
   }
 
-  function bootUi() {
+  function bindBuilderLiveSync() {
+  global.addEventListener('storage', function (ev) {
+    if (!ev || !ev.key) return;
+
+    if (
+      ev.key === TEAMBUILDER_PRIMARY_KEY ||
+      ev.key === TEAMBUILDER_FALLBACK_KEY ||
+      ev.key === TEAMBUILDER_ACTIVE_KEY
+    ) {
+      if (ev.key === TEAMBUILDER_ACTIVE_KEY && appState.builder) {
+        appState.builder.teambuilderTarget = getTeambuilderActiveIndex();
+      }
+      var modal = $('builderSlotsModal');
+      if (modal && !modal.hidden) {
+        renderTeambuilderSidePanel();
+      }
+      return;
+    }
+
+    if (ev.key === BUILDER_SLOTS_KEY || ev.key === BUILDER_ACTIVE_KEY) {
+      var slots = readBuilderStore(BUILDER_SLOTS_KEY, null);
+      var active = Number(readBuilderStore(BUILDER_ACTIVE_KEY, 0));
+      if (Array.isArray(slots) && slots.length === 10 && appState.builder) {
+        appState.builder.slots = slots;
+        if (Number.isFinite(active) && active >= 0 && active <= 9) {
+          appState.builder.active = active;
+          appState.builder.pool = (slots[active] && slots[active].pool) || [];
+        }
+        if (appState.mounted.builder) {
+          syncBuilderForm();
+          renderBuilderPoolViews();
+        }
+        renderBuilderSlotGrid();
+      }
+    }
+  });
+}
+
+    function bootUi() {
     appState.pokemonFilters = global.DexFilters.defaultPokemonFilters();
     appState.moveFilters = global.DexFilters.defaultMoveFilters();
     appState.abilityFilters = global.DexFilters.defaultAbilityFilters();
@@ -1884,6 +2090,7 @@
     fillAbilityChecks();
     bindHud();
     bindModals();
+    bindBuilderLiveSync();
     var banner = $('dexDemoBanner');
     if (banner) banner.classList.toggle('is-visible', Boolean(global.DexData && global.DexData.isDemoMode()));
     if (!global.location.hash) setHash('builder');

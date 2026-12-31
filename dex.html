@@ -187,13 +187,8 @@
           </div>
         </div>
       </div>
-      <div class="dex-modal-foot">
-        <button type="button" class="dex-btn" id="pokemonFilterClearBtn">Limpar</button>
-        <button type="button" class="dex-btn dex-btn-primary" id="pokemonFilterApplyBtn">Aplicar</button>
-      </div>
     </div>
   </div>
-
   <div class="dex-modal" id="moveFilterModal" hidden>
     <div class="dex-modal-backdrop" data-close-modal="moves"></div>
     <div class="dex-modal-panel" role="dialog" aria-modal="true" aria-labelledby="moveFilterTitle">
@@ -268,10 +263,11 @@
       <div class="dex-modal-body">
         <div class="dex-builder-slot-grid" id="builderSlotGrid"></div>
       </div>
-      <div class="dex-modal-foot">
-        <button type="button" class="dex-btn" id="builderExportTeamBtn" title="Copiar time completo">↑↑↑</button>
-        <button type="button" class="dex-btn" id="builderResetAllBtn">Resetar todos os 10 slots</button>
+        <div class="dex-modal-foot">
+        <button type="button" class="dex-btn" id="builderExportTeamBtn" title="Enviar todos os slots para o Teambuilder">↑↑↑</button>
+        <button type="button" class="dex-btn" id="builderResetAllBtn" title="Resetar todos os 10 slots" aria-label="Resetar todos os 10 slots">↻</button>
       </div>
+
     </div>
   </div>
 
