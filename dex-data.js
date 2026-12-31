@@ -1102,11 +1102,42 @@
     var opts = options || {};
     var resolved = typeof pokemon === 'string' ? findPokemon(pokemon) : pokemon;
     var entry = resolveLearnset(resolved);
+    var mergedLearnset = {};
+  function mergeFromEntry(learnEntry) {
+    if (!learnEntry || !learnEntry.learnset) return;
+    Object.keys(learnEntry.learnset).forEach(function (moveId) {
+      var incoming = safeArray(learnEntry.learnset[moveId]);
+      if (!mergedLearnset[moveId]) {
+        mergedLearnset[moveId] = incoming.slice();
+      } else {
+        incoming.forEach(function (code) {
+          if (mergedLearnset[moveId].indexOf(code) === -1) mergedLearnset[moveId].push(code);
+        });
+      }
+    });
+  }
+
+  mergeFromEntry(entry);
+  var prevoCursor = resolved && resolved.prevo ? resolved.prevo : '';
+  var prevoGuard = 0;
+  while (prevoCursor && prevoGuard < 6) {
+    var prevoPokemon = findPokemon(prevoCursor) || prevoCursor;
+    var prevoEntry = resolveLearnset(prevoPokemon);
+    mergeFromEntry(prevoEntry);
+    prevoCursor = prevoPokemon && prevoPokemon.prevo ? prevoPokemon.prevo : '';
+    prevoGuard += 1;
+  }
+
+
+
     var empty = { gen: null, methods: [], moves: [], available: false };
-    if (!entry || !entry.learnset) return empty;
+      var hasOwnLearnset = Boolean(entry && entry.learnset);
+  var hasPrevoLearnset = Boolean(prevoEntry && prevoEntry.learnset);
+  if (!hasOwnLearnset && !hasPrevoLearnset) return empty;
+
     var maxGen = 0;
-    Object.keys(entry.learnset).forEach(function (moveId) {
-      safeArray(entry.learnset[moveId]).forEach(function (code) {
+    Object.keys(mergedLearnset).forEach(function (moveId) {
+      safeArray(mergedLearnset[moveId]).forEach(function (code) {
         var parsed = parseLearnSource(code);
         if (parsed && parsed.gen > maxGen) maxGen = parsed.gen;
       });
@@ -1117,8 +1148,10 @@
     var queryText = normalizeSearch(opts.query);
     var rows = [];
     var methods = [];
-    Object.keys(entry.learnset).forEach(function (moveId) {
-      var sources = safeArray(entry.learnset[moveId]).map(parseLearnSource).filter(Boolean);
+    
+
+    Object.keys(mergedLearnset).forEach(function (moveId) {
+      var sources = safeArray(mergedLearnset[moveId]).map(parseLearnSource).filter(Boolean);
       if (genFilter) sources = sources.filter(function (src) { return src.gen === genFilter; });
       if (!sources.length) return;
       sources.forEach(function (src) {

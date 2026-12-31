@@ -45,51 +45,6 @@
     learnsetFilters: { query: '', method: '' },
     scrollY: 0
   };
-    
-  var activeItemSlotIndex = null;
-
-  function renderItemPickerList() {
-    var listEl = $('itemPickerList');
-    var inputEl = $('itemPickerSearch');
-    if (!listEl) return;
-    var query = inputEl ? inputEl.value : '';
-    var searchFn = global.DexData && global.DexData.searchItemsByUsage;
-    var items = typeof searchFn === 'function' ? searchFn(query) : [];
-
-    if (!items.length) {
-      listEl.innerHTML = '<div class="dex-empty">Nenhum item encontrado.</div>';
-      return;
-    }
-
-    listEl.innerHTML = items.map(function (item) {
-      return (
-        '<button type="button" class="dex-item-option" data-item-name="' + item.name + '">' +
-          '<span>' + item.name + '</span>' +
-          '<strong>' + item.usage.toFixed(1) + '%</strong>' +
-        '</button>'
-      );
-    }).join('');
-  }
-
-  function openItemPicker(slotIndex) {
-    var modal = $('itemPickerModal');
-    if (!modal) return;
-    activeItemSlotIndex = slotIndex;
-    modal.hidden = false;
-    var inputEl = $('itemPickerSearch');
-    if (inputEl) {
-      inputEl.value = '';
-      inputEl.focus();
-    }
-    renderItemPickerList();
-  }
-
-  function closeItemPicker() {
-    var modal = $('itemPickerModal');
-    if (!modal) return;
-    modal.hidden = true;
-    activeItemSlotIndex = null;
-  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -137,10 +92,13 @@
     var sheet = new Image();
     sheet.onload = function () {
       var span = document.createElement('span');
-      span.className = 'dex-item-icon dex-item-sheet';
+           span.className = 'dex-item-icon dex-item-sheet';
       span.setAttribute('aria-hidden', 'true');
       var x = -(spritenum % 16) * 24;
       var y = -Math.floor(spritenum / 16) * 24;
+      span.style.width = '24px';
+      span.style.height = '24px';
+      span.style.backgroundSize = '384px auto';
       span.style.backgroundImage = 'url("https://play.pokemonshowdown.com/sprites/itemicons-sheet.png")';
       span.style.backgroundPosition = x + 'px ' + y + 'px';
       if (img.parentNode) img.parentNode.replaceChild(span, img);
@@ -923,6 +881,7 @@
       next.type2From = slot.type2From || (slot.type2 ? (slot.species || '') : '');
       next.ability = slot.ability || '';
       next.abilityFrom = slot.abilityFrom || slot.species || '';
+      next.item = slot.item || '';
       BUILDER_STATS.forEach(function (stat) {
         next.stats[stat.key] = slot.stats && slot.stats[stat.key] != null ? slot.stats[stat.key] : '';
         next.statFrom[stat.key] = (slot.statFrom && slot.statFrom[stat.key]) || (next.stats[stat.key] !== '' ? (slot.species || '') : '');
@@ -1012,6 +971,32 @@
     return ((global.DexData && global.DexData.getAbilities()) || []).find(function (entry) {
       return entry && (entry.id === id || (global.DexData.toId && global.DexData.toId(entry.name) === id) || entry.name === name);
     }) || null;
+  }
+
+    function findBuilderItem(name) {
+    if (!name || !global.DexData) return null;
+    if (typeof global.DexData.getItemById === 'function') {
+      var hit = global.DexData.getItemById(name);
+      if (hit) return hit;
+    }
+    var id = global.DexData.toId ? global.DexData.toId(name) : String(name || '').toLowerCase();
+    return ((global.DexData.getItems && global.DexData.getItems()) || []).find(function (entry) {
+      return entry && (entry.id === id || (global.DexData.toId && global.DexData.toId(entry.name) === id) || entry.name === name);
+    }) || null;
+  }
+
+  function builderItemsPool(query) {
+    var q = String(query || '').trim().toLowerCase();
+    var items = (global.DexData && typeof global.DexData.getItems === 'function') ? global.DexData.getItems().slice() : [];
+    var ranked = (global.DexFilters && typeof global.DexFilters.sortItems === 'function')
+      ? global.DexFilters.sortItems(items, 'usage-desc')
+      : items.sort(function (a, b) { return (Number(b.usage) || 0) - (Number(a.usage) || 0); });
+    if (!q) return ranked;
+    return ranked.filter(function (entry) {
+      var name = String((entry && entry.name) || '').toLowerCase();
+      var desc = String((entry && entry.desc) || '').toLowerCase();
+      return name.indexOf(q) !== -1 || desc.indexOf(q) !== -1;
+    });
   }
 
   function builderDefenseHtml(type1, type2) {
@@ -1255,6 +1240,50 @@
         '</div>';
       return;
     }
+
+        if (panel.kind === 'items') {
+      var query = (builder.panel && builder.panel.query) || '';
+      var items = builderItemsPool(query).slice(0, 80);
+      var itemRows = items.map(function (item) {
+        var iconSrc = (item.iconCandidates && item.iconCandidates[0]) || item.icon || fallbackSrc('item');
+        var candidatesAttr = ((item.iconCandidates && item.iconCandidates.length) ? item.iconCandidates : [item.icon || '']).join('|');
+        return (
+          '<button type="button" class="dex-builder-ability-row dex-builder-item-row" data-builder-item="' + escapeHtml(item.name) + '">' +
+            '<img class="dex-item-icon" src="' + escapeHtml(iconSrc) + '" alt="" data-fallback="item" data-spritenum="' + escapeHtml(item.spritenum == null ? '' : String(item.spritenum)) + '" data-candidates="' + escapeHtml(candidatesAttr) + '" />' +
+            '<span>' +
+              '<span class="dex-builder-ability-head"><strong>' + escapeHtml(item.name) + '</strong><em>' + escapeHtml(formatUsage(item.usage)) + '</em></span>' +
+              '<small>' + escapeHtml(item.desc || 'Sem descrição.') + '</small>' +
+            '</span>' +
+          '</button>'
+        );
+      });
+      right.innerHTML =
+        '<h2>Item</h2>' +
+        '<div class="dex-builder-pool-add">' +
+          '<button type="button" class="dex-btn" data-builder-item="">Sem item</button>' +
+          '<input type="search" id="builderItemSearch" placeholder="Pesquisar item ou efeito" value="' + escapeHtml(query) + '" autocomplete="off" />' +
+        '</div>' +
+        '<div class="dex-builder-ability-list" id="builderItemList">' +
+          (itemRows.length ? itemRows.join('') : '<div class="dex-empty">Nenhum item encontrado.</div>') +
+        '</div>';
+      Array.prototype.forEach.call(right.querySelectorAll('img[data-fallback="item"]'), function (img) {
+        bindImageFallback(img, 'item');
+      });
+      if ($('builderItemSearch')) {
+        $('builderItemSearch').addEventListener('input', function () {
+          var val = this.value;
+          ensureBuilderState().panel = { kind: 'items', field: 'item', query: val };
+          renderBuilderRightPanel();
+          var next = $('builderItemSearch');
+          if (next) {
+            next.focus();
+            next.setSelectionRange(next.value.length, next.value.length);
+          }
+        });
+      }
+      return;
+    }
+
     right.innerHTML =
       '<h2>Pool</h2>' +
       '<div class="dex-builder-pool-add">' +
@@ -1402,7 +1431,15 @@
     if ($('builderType1')) $('builderType1').innerHTML = slot.type1 ? typeBadge(slot.type1) : '—';
     if ($('builderType2')) $('builderType2').innerHTML = slot.type2 ? typeBadge(slot.type2) : '—';
     if ($('builderAbility')) $('builderAbility').innerHTML = '<span class="dex-builder-ellipsis">' + escapeHtml(builderFilledLabel(slot.ability, slot.abilityFrom)) + '</span>';
-    if ($('builderItemSlot')) $('builderItemSlot').textContent = slot.item || 'Sem item';
+        if ($('builderItemSlot')) {
+      var itemEntry = slot.item ? findBuilderItem(slot.item) : null;
+      var itemIcon = itemEntry && ((itemEntry.iconCandidates && itemEntry.iconCandidates[0]) || itemEntry.icon);
+      $('builderItemSlot').innerHTML =
+        (itemIcon ? '<img class="dex-item-icon" src="' + escapeHtml(itemIcon) + '" alt="" data-fallback="item" data-spritenum="' + escapeHtml(itemEntry.spritenum == null ? '' : String(itemEntry.spritenum)) + '" />' : '') +
+        '<span class="dex-builder-ellipsis">' + escapeHtml(slot.item || 'Sem item') + '</span>';
+      var slotImg = $('builderItemSlot').querySelector('img[data-fallback="item"]');
+      if (slotImg) bindImageFallback(slotImg, 'item');
+    }
     BUILDER_STATS.forEach(function (stat) {
       if ($('builderStat-' + stat.key)) {
         var from = slot.statFrom && slot.statFrom[stat.key];
@@ -1552,12 +1589,26 @@
         removeBuilderPoolEntry(removeBtn.getAttribute('data-pool-remove'));
         return;
       }
-      var itemSlotBtn = ev.target.closest('[data-item-slot]');
-      if (itemSlotBtn) {
-        openItemPicker(ensureBuilderState().active);
+            var itemBtn = ev.target.closest('[data-builder-item]');
+      if (itemBtn) {
+        var slotFromItem = currentBuilderSlot();
+        slotFromItem.item = itemBtn.getAttribute('data-builder-item') || '';
+        persistBuilderState();
+        ensureBuilderState().panel = { kind: 'pool', field: '' };
+        syncBuilderForm();
         return;
       }
+      var itemSlotBtn = ev.target.closest('[data-item-slot]');
+      if (itemSlotBtn) {
+        ensureBuilderState().panel = { kind: 'items', field: 'item', query: '' };
+        renderBuilderRightPanel();
+        return;
+      }
+
+
+
     };
+    
     panel.addEventListener('keydown', function (ev) {
       if (ev.key !== 'Enter' || !ev.target || ev.target.id !== 'builderPoolSearch') return;
       ev.preventDefault();
@@ -1700,10 +1751,6 @@
         $('builderMovesModal').hidden = true;
         if (appState.builder) appState.builder.panel = { kind: 'pool', field: '' };
       }
-      if ($('itemPickerModal') && !$('itemPickerModal').hidden) {
-        closeItemPicker();
-      }
-
     });
     if ($('builderSlotGrid')) {
       $('builderSlotGrid').addEventListener('click', function (ev) {
@@ -1815,32 +1862,14 @@
       if (!btn) return;
       btn.classList.toggle('is-active');
     });
-        if ($('builderItemSlot')) {
-      $('builderItemSlot').addEventListener('click', function () {
-        openItemPicker(ensureBuilderState().active);
-      });
-    }
-    if ($('closeItemPicker')) {
-      $('closeItemPicker').addEventListener('click', closeItemPicker);
-    }
-    if ($('itemPickerSearch')) {
-      $('itemPickerSearch').addEventListener('input', renderItemPickerList);
-    }
-    if ($('itemPickerList')) {
-      $('itemPickerList').addEventListener('click', function (ev) {
-        var btn = ev.target.closest('[data-item-name]');
-        if (!btn) return;
-        var builder = ensureBuilderState();
-        var idx = activeItemSlotIndex == null ? builder.active : activeItemSlotIndex;
-        var slot = builder.slots[idx];
-        if (slot) {
-          slot.item = btn.getAttribute('data-item-name') || '';
-          persistBuilderState();
-          if (idx === builder.active) syncBuilderForm();
+        if (global.DexData && typeof global.DexData.loadItemUsage === 'function') {
+      global.DexData.loadItemUsage({ format: 'gen9ou', rating: '1695' }).then(function () {
+        if (appState.mounted.builder && appState.builder && appState.builder.panel && appState.builder.panel.kind === 'items') {
+          renderBuilderRightPanel();
         }
-        closeItemPicker();
-      });
+      }).catch(function () {});
     }
+
   }
 
   function bootUi() {

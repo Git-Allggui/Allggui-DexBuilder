@@ -1454,6 +1454,41 @@ body.dex-modal-open { overflow: hidden; }
   outline: none;
 }
 
+.dex-builder-item-row .dex-item-icon,
+.dex-builder-item-row .dex-item-sheet {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  flex: 0 0 24px;
+  transform: scale(1.3333);
+  transform-origin: center;
+  image-rendering: pixelated;
+}
+
+
+.dex-builder-item-row .dex-item-sheet {
+  transform: none;
+  background-size: auto;
+}
+
+.dex-builder-item-row img {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  object-fit: contain;
+  flex: 0 0 32px;
+  image-rendering: pixelated;
+}
+
+.dex-builder-item-row .dex-builder-ability-head em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--dex-accent, #38bdf8);
+  margin-left: auto;
+}
+
 .dex-item-list {
   display: flex;
   flex-direction: column;
