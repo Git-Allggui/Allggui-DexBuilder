@@ -1494,10 +1494,29 @@ function formatReadableEvs(evs) {
   return parts.length ? parts.join(' / ') : 'Nenhum';
 }
 
+function formatReadableOrigin(slot) {
+  const fallback = slot.nickname ? (slot.nickname + ' (' + slot.species + ')') : slot.species;
+  const fusion = slot.fusion;
+  if (!fusion) return fallback;
+  if (typeof fusion === 'string') {
+    const clean = fusion.trim();
+    return clean || fallback;
+  }
+  if (typeof fusion === 'object') {
+    const fusionName = String(fusion.species || fusion.name || fusion.id || '').trim();
+    if (!fusionName) return fallback;
+    if (slot.species && fusionName.toLowerCase() !== String(slot.species).toLowerCase()) {
+      return slot.species + ' + ' + fusionName;
+    }
+    return fusionName;
+  }
+  return fallback;
+}
+
 function buildReadableTeamSummary() {
   return team.map((slot) => {
     if (!slotIsOccupied(slot)) return '';
-    const origin = slot.fusion || (slot.nickname ? (slot.nickname + ' (' + slot.species + ')') : slot.species);
+    const origin = formatReadableOrigin(slot);
     const types = [slot.type1, slot.type2].filter(Boolean).join(' / ') || '—';
     const moves = (slot.moves || []).filter(Boolean).join(', ') || '—';
     const tera = slot.tera || '—';
