@@ -1024,22 +1024,101 @@
     );
   }
 
-  function builderPoolMoves() {
+    var BUILDER_REGIONAL_FORMS = ['alola', 'galar', 'hisui', 'paldea'];
+  var lineageMembersCache = null;
+
+  function builderRegionalSuffix(mon) {
+    if (!mon) return '';
+    var forme = String(mon.forme || '').toLowerCase();
+    var byForme = BUILDER_REGIONAL_FORMS.find(function (region) {
+      return forme === region || forme.indexOf(region + '-') === 0;
+    });
+    if (byForme) return byForme;
+    var name = String(mon.name || '').toLowerCase();
+    return BUILDER_REGIONAL_FORMS.find(function (region) {
+      return name.endsWith('-' + region) || name.indexOf('-' + region + '-') !== -1;
+    }) || '';
+  }
+
+  function builderEvolutionRootKey(pokemon) {
+    if (!pokemon || !global.DexData || typeof global.DexData.getPokemon !== 'function') return '';
+    var all = global.DexData.getPokemon() || [];
+    var byId = {};
+    all.forEach(function (entry) {
+      if (!entry) return;
+      if (entry.id) byId[toSafeId(entry.id)] = entry;
+      if (entry.name) byId[toSafeId(entry.name)] = entry;
+    });
+    var chain = [];
+    var seen = {};
+    var current = pokemon;
+    while (current && current.name && !seen[current.name]) {
+      seen[current.name] = true;
+      chain.push(current);
+      if (current.prevo) {
+        var prev = byId[toSafeId(current.prevo)];
+        if (!prev) break;
+        current = prev;
+        continue;
+      }
+      var hasRegional = chain.some(function (m) { return Boolean(builderRegionalSuffix(m)); });
+      if (!hasRegional && current.baseSpecies && toSafeId(current.baseSpecies) !== toSafeId(current.name)) {
+        var base = byId[toSafeId(current.baseSpecies)];
+        if (!base) break;
+        current = base;
+        continue;
+      }
+      break;
+    }
+    var region = chain.map(builderRegionalSuffix).filter(Boolean)[0] || '';
+    var root = chain[chain.length - 1] || pokemon;
+    var baseName = root.baseSpecies || root.name || '';
+    return toSafeId(baseName) + region;
+  }
+
+  function getLineageMembers(pokemon) {
+    if (!pokemon || !global.DexData || typeof global.DexData.getPokemon !== 'function') return [pokemon].filter(Boolean);
+    if (!lineageMembersCache) {
+      lineageMembersCache = {};
+      (global.DexData.getPokemon() || []).forEach(function (entry) {
+        if (!entry || !entry.name) return;
+        var key = builderEvolutionRootKey(entry);
+        if (!key) return;
+        if (!lineageMembersCache[key]) lineageMembersCache[key] = [];
+        lineageMembersCache[key].push(entry);
+      });
+    }
+    var key = builderEvolutionRootKey(pokemon);
+    return (key && lineageMembersCache[key]) || [pokemon];
+  }
+
+    function builderPoolMoves() {
     var map = {};
+    var seenMembers = {};
+
     builderPoolPokemon().forEach(function (pokemon) {
-      var data = global.DexData.getLearnset ? global.DexData.getLearnset(pokemon, {}) : { moves: [] };
-      (data.moves || []).forEach(function (row) {
-        var move = (global.DexData.getMoveById && global.DexData.getMoveById(row.id || row.name)) || row;
-        if (!move || !move.name) return;
-        var id = move.id || move.name;
-        if (!map[id]) map[id] = { move: move, from: [] };
-        if (map[id].from.indexOf(pokemon.name) === -1) map[id].from.push(pokemon.name);
+      var members = getLineageMembers(pokemon);
+      members.forEach(function (member) {
+        if (!member) return;
+        var memberKey = member.id || toSafeId(member.name);
+        if (!memberKey || seenMembers[memberKey]) return;
+        seenMembers[memberKey] = true;
+
+        var data = global.DexData.getLearnset ? global.DexData.getLearnset(member, {}) : { moves: [] };
+        (data.moves || []).forEach(function (row) {
+          var move = (global.DexData.getMoveById && global.DexData.getMoveById(row.id || row.name)) || row;
+          if (!move || !move.name) return;
+          var id = move.id || move.name;
+          if (!map[id]) map[id] = { move: move, from: [] };
+          if (map[id].from.indexOf(member.name) === -1) map[id].from.push(member.name);
+        });
       });
     });
+
     return Object.keys(map).map(function (id) { return map[id]; }).sort(function (a, b) {
       return String(a.move.name || '').localeCompare(String(b.move.name || ''));
     });
-  }
+    }
 
   function builderMoveEntry(name) {
     if (!name || !global.DexData || !global.DexData.getMoveById) return null;
@@ -2115,6 +2194,7 @@ function sendAllBuilderSlotsToTeambuilder() {
     }
     return global.DexData.load().then(function () {
       try {
+        lineageMembersCache = null;
         bootUi();
         return true;
       } catch (err) {
