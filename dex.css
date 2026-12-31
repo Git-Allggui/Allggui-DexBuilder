@@ -1430,3 +1430,48 @@ body.dex-modal-open { overflow: hidden; }
   .dex-learn-head,
   .dex-learn-row { grid-template-columns: 1fr 1fr; }
 }
+
+.dex-item-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 148px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--dex-border, rgba(148, 163, 184, 0.28));
+  background: var(--dex-surface-2, rgba(15, 23, 42, 0.72));
+  color: var(--dex-text, #e2e8f0);
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dex-item-slot:hover,
+.dex-item-slot:focus-visible {
+  border-color: var(--dex-accent, #38bdf8);
+  background: var(--dex-surface-3, rgba(30, 41, 59, 0.92));
+  outline: none;
+}
+
+.dex-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
+.dex-item-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}

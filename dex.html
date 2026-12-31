@@ -10,7 +10,7 @@
 <body>
   <nav class="page-nav" id="pageNav" aria-label="Páginas Then We Fight">
     <div class="page-nav-left">
-      <a href="https://git-allggui.github.io/Allggui-TWF/" class="btn-hub">🏠 Voltar ao Hub</a>
+      <a href="../Allggui-TWF/index.html" class="btn-hub">🏠 Voltar ao Hub</a>
     </div>
     <div class="page-nav-links" id="pageNavLinks">
       <a href="./custom-builder.html" class="page-nav-link">🛠️ Teambuilder</a>
@@ -238,6 +238,17 @@
         <div class="dex-field">
           <span class="dex-block-title">Interação com Abilities</span>
           <div class="dex-check-row" id="moveAbilityChecks"></div>
+                  <div class="dex-field">
+          <label for="moveHazardMode">Entry Hazards</label>
+          <select id="moveHazardMode">
+            <option value="">Qualquer</option>
+            <option value="hazards_all">Hazards (Todos)</option>
+            <option value="hazard_setters">Colocam Hazard</option>
+            <option value="hazard_removers">Removem Hazard</option>
+            <option value="hazard_swap">Trocam Hazard (Court Change)</option>
+          </select>
+        </div>
+
         </div>
       </div>
       <div class="dex-modal-foot">
@@ -281,5 +292,19 @@
   <script src="dex-data.js" defer></script>
   <script src="dex-filters.js" defer></script>
   <script src="dex-app.js" defer></script>
+    <div class="dex-modal-backdrop" id="itemPickerModal" hidden>
+    <div class="dex-modal" role="dialog" aria-modal="true" aria-labelledby="itemPickerTitle">
+      <div class="dex-modal-head">
+        <h3 id="itemPickerTitle">Escolher Item (% Usage)</h3>
+        <button type="button" class="btn-secondary" id="closeItemPicker">Fechar</button>
+      </div>
+      <div class="dex-field">
+        <label for="itemPickerSearch">Buscar item</label>
+        <input type="search" id="itemPickerSearch" placeholder="Ex.: Heavy-Duty Boots, Leftovers, Scarf...">
+      </div>
+      <div class="dex-item-list" id="itemPickerList"></div>
+    </div>
+  </div>
+
 </body>
 </html>

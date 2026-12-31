@@ -45,6 +45,51 @@
     learnsetFilters: { query: '', method: '' },
     scrollY: 0
   };
+    
+  var activeItemSlotIndex = null;
+
+  function renderItemPickerList() {
+    var listEl = $('itemPickerList');
+    var inputEl = $('itemPickerSearch');
+    if (!listEl) return;
+    var query = inputEl ? inputEl.value : '';
+    var searchFn = global.DexData && global.DexData.searchItemsByUsage;
+    var items = typeof searchFn === 'function' ? searchFn(query) : [];
+
+    if (!items.length) {
+      listEl.innerHTML = '<div class="dex-empty">Nenhum item encontrado.</div>';
+      return;
+    }
+
+    listEl.innerHTML = items.map(function (item) {
+      return (
+        '<button type="button" class="dex-item-option" data-item-name="' + item.name + '">' +
+          '<span>' + item.name + '</span>' +
+          '<strong>' + item.usage.toFixed(1) + '%</strong>' +
+        '</button>'
+      );
+    }).join('');
+  }
+
+  function openItemPicker(slotIndex) {
+    var modal = $('itemPickerModal');
+    if (!modal) return;
+    activeItemSlotIndex = slotIndex;
+    modal.hidden = false;
+    var inputEl = $('itemPickerSearch');
+    if (inputEl) {
+      inputEl.value = '';
+      inputEl.focus();
+    }
+    renderItemPickerList();
+  }
+
+  function closeItemPicker() {
+    var modal = $('itemPickerModal');
+    if (!modal) return;
+    modal.hidden = true;
+    activeItemSlotIndex = null;
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -247,7 +292,7 @@
     var abilities = Array.prototype.map.call(document.querySelectorAll('input[name="moveAbility"]:checked'), function (el) {
       return el.value;
     });
-    return {
+        return {
       query: appState.moveFilters.query,
       types: types,
       category: $('moveCategory').value,
@@ -255,7 +300,8 @@
       bpMax: $('moveBpMax').value,
       accMin: $('moveAccMin').value,
       accMax: $('moveAccMax').value,
-      abilities: abilities
+      abilities: abilities,
+      hazardMode: $('moveHazardMode') ? $('moveHazardMode').value : ''
     };
   }
 
@@ -272,6 +318,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('input[name="moveAbility"]'), function (el) {
       el.checked = (f.abilities || []).indexOf(el.value) !== -1;
     });
+    if ($('moveHazardMode')) $('moveHazardMode').value = f.hazardMode || '';
   }
 
   function renderChips(container, chips, onClear, onClearAll) {
@@ -833,6 +880,7 @@
       type2From: '',
       ability: '',
       abilityFrom: '',
+      item: '',
       stats: { hp: '', atk: '', def: '', spa: '', spd: '', spe: '' },
       statFrom: { hp: '', atk: '', def: '', spa: '', spd: '', spe: '' },
       moves: ['', '', '', ''],
@@ -1237,6 +1285,12 @@
     var tCode = (BUILDER_TYPE_SHORT[slot.type1] || 'No') + (slot.type2 ? (BUILDER_TYPE_SHORT[slot.type2] || 'xx') : 'xx');
     var hexStats = BUILDER_STATS.map(function (stat) { return builderToHex(slot.stats[stat.key]); }).join('');
     var lines = ['z' + tCode + hexStats + ' (' + slot.species + ')'];
+    lines.push('Level: 50');
+    var itemName = (slot && (slot.item || slot.itemName)) || '';
+    if (itemName) {
+      lines.push('Item: ' + itemName);
+    }
+
     var fusion = builderSlotFusionLabel(slot);
     if (fusion) lines.push('<!--TWF_FUSION:' + fusion + '-->');
     if (slot.ability) lines.push('Ability: ' + slot.ability);
@@ -1348,6 +1402,7 @@
     if ($('builderType1')) $('builderType1').innerHTML = slot.type1 ? typeBadge(slot.type1) : '—';
     if ($('builderType2')) $('builderType2').innerHTML = slot.type2 ? typeBadge(slot.type2) : '—';
     if ($('builderAbility')) $('builderAbility').innerHTML = '<span class="dex-builder-ellipsis">' + escapeHtml(builderFilledLabel(slot.ability, slot.abilityFrom)) + '</span>';
+    if ($('builderItemSlot')) $('builderItemSlot').textContent = slot.item || 'Sem item';
     BUILDER_STATS.forEach(function (stat) {
       if ($('builderStat-' + stat.key)) {
         var from = slot.statFrom && slot.statFrom[stat.key];
@@ -1397,6 +1452,7 @@
             '<button type="button" class="dex-builder-pick" id="builderType2" data-builder-panel="types" data-builder-field="type2">—</button>' +
             '</div>' +
             '<button type="button" class="dex-builder-pick" id="builderAbility" data-builder-panel="ability" data-builder-field="ability">—</button>' +
+            '<button type="button" class="dex-item-slot" id="builderItemSlot" data-item-slot="active">Sem item</button>' +
           '</div>' +
           '<div class="dex-builder-stats">' +
             BUILDER_STATS.map(function (stat) {
@@ -1494,6 +1550,11 @@
       var removeBtn = ev.target.closest('[data-pool-remove]');
       if (removeBtn) {
         removeBuilderPoolEntry(removeBtn.getAttribute('data-pool-remove'));
+        return;
+      }
+      var itemSlotBtn = ev.target.closest('[data-item-slot]');
+      if (itemSlotBtn) {
+        openItemPicker(ensureBuilderState().active);
         return;
       }
     };
@@ -1639,6 +1700,10 @@
         $('builderMovesModal').hidden = true;
         if (appState.builder) appState.builder.panel = { kind: 'pool', field: '' };
       }
+      if ($('itemPickerModal') && !$('itemPickerModal').hidden) {
+        closeItemPicker();
+      }
+
     });
     if ($('builderSlotGrid')) {
       $('builderSlotGrid').addEventListener('click', function (ev) {
@@ -1750,6 +1815,32 @@
       if (!btn) return;
       btn.classList.toggle('is-active');
     });
+        if ($('builderItemSlot')) {
+      $('builderItemSlot').addEventListener('click', function () {
+        openItemPicker(ensureBuilderState().active);
+      });
+    }
+    if ($('closeItemPicker')) {
+      $('closeItemPicker').addEventListener('click', closeItemPicker);
+    }
+    if ($('itemPickerSearch')) {
+      $('itemPickerSearch').addEventListener('input', renderItemPickerList);
+    }
+    if ($('itemPickerList')) {
+      $('itemPickerList').addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-item-name]');
+        if (!btn) return;
+        var builder = ensureBuilderState();
+        var idx = activeItemSlotIndex == null ? builder.active : activeItemSlotIndex;
+        var slot = builder.slots[idx];
+        if (slot) {
+          slot.item = btn.getAttribute('data-item-name') || '';
+          persistBuilderState();
+          if (idx === builder.active) syncBuilderForm();
+        }
+        closeItemPicker();
+      });
+    }
   }
 
   function bootUi() {

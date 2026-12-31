@@ -186,6 +186,63 @@
     }
   };
 
+      var HAZARD_MOVE_FILTERS = {
+    hazards_all: { id: 'hazards_all', name: 'Hazards (Todos)' },
+    hazard_setters: { id: 'hazard_setters', name: 'Colocam Hazard' },
+    hazard_removers: { id: 'hazard_removers', name: 'Removem Hazard' },
+    hazard_swap: { id: 'hazard_swap', name: 'Trocam Hazard (Court Change)' }
+  };
+
+  var HAZARD_SETTER_IDS = [
+    'stealthrock', 'spikes', 'toxicspikes', 'stickyweb',
+    'ceaselessedge', 'stoneaxe', 'gmaxsteelsurge', 'gmaxstonesurge'
+  ];
+
+  var HAZARD_REMOVER_IDS = [
+    'rapidspin', 'defog', 'tidyup', 'mortalspin', 'gmaxwindrage'
+  ];
+
+  var HAZARD_SWAP_IDS = ['courtchange'];
+
+    var ITEM_USAGE_LIST = [
+    { id: 'heavydutyboots', name: 'Heavy-Duty Boots', usage: 28.4 },
+    { id: 'leftovers', name: 'Leftovers', usage: 21.7 },
+    { id: 'choicescarf', name: 'Choice Scarf', usage: 14.2 },
+    { id: 'choiceband', name: 'Choice Band', usage: 11.5 },
+    { id: 'choicespecs', name: 'Choice Specs', usage: 10.8 },
+    { id: 'assaultvest', name: 'Assault Vest', usage: 9.6 },
+    { id: 'focussash', name: 'Focus Sash', usage: 8.9 },
+    { id: 'lifeorb', name: 'Life Orb', usage: 7.4 },
+    { id: 'airballoon', name: 'Air Balloon', usage: 5.1 },
+    { id: 'rockyhelmet', name: 'Rocky Helmet', usage: 4.8 },
+    { id: 'covertcloak', name: 'Covert Cloak', usage: 4.3 },
+    { id: 'boosterenergy', name: 'Booster Energy', usage: 3.9 }
+  ];
+
+  function searchItemsByUsage(query) {
+    var q = String(query || '').trim().toLowerCase();
+    var list = ITEM_USAGE_LIST.slice().sort(function (a, b) {
+      return b.usage - a.usage;
+    });
+    if (!q) return list;
+    return list.filter(function (item) {
+      return item.name.toLowerCase().indexOf(q) !== -1 || item.id.indexOf(q) !== -1;
+    });
+  }
+
+  function moveMatchesHazard(move, hazardMode) {
+    if (!hazardMode || !move) return true;
+    var id = toId(move.id || move.name);
+    var isSetter = HAZARD_SETTER_IDS.indexOf(id) !== -1;
+    var isRemover = HAZARD_REMOVER_IDS.indexOf(id) !== -1;
+    var isSwap = HAZARD_SWAP_IDS.indexOf(id) !== -1;
+    if (hazardMode === 'hazard_setters') return isSetter;
+    if (hazardMode === 'hazard_removers') return isRemover;
+    if (hazardMode === 'hazard_swap') return isSwap;
+    if (hazardMode === 'hazards_all') return isSetter || isRemover || isSwap;
+    return true;
+  }
+
   var TEXT_CDN_URLS = {
     moves: [
       'https://cdn.jsdelivr.net/npm/pokemon-showdown/dist/data/text/moves.js',
@@ -1850,6 +1907,11 @@
     TYPES: TYPES.slice(),
     STAT_KEYS: STAT_KEYS.slice(),
     ABILITY_MOVE_INTERACTIONS: ABILITY_MOVE_INTERACTIONS,
+    HAZARD_MOVE_FILTERS: HAZARD_MOVE_FILTERS,
+    moveMatchesHazard: moveMatchesHazard,
+    ITEM_USAGE_LIST: ITEM_USAGE_LIST,
+    searchItemsByUsage: searchItemsByUsage,
+
     MOVE_FLAG_TAGS: MOVE_FLAG_TAGS,
     load: load,
     getSnapshot: getSnapshot,

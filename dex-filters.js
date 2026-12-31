@@ -61,7 +61,7 @@
     };
   }
 
-  function defaultMoveFilters() {
+    function defaultMoveFilters() {
     return {
       query: '',
       types: [],
@@ -70,9 +70,11 @@
       bpMax: '',
       accMin: '',
       accMax: '',
-      abilities: []
+      abilities: [],
+      hazardMode: ''
     };
   }
+
 
   function defaultAbilityFilters() {
     return { query: '' };
@@ -202,6 +204,10 @@
         });
         if (!ok) return false;
       }
+            if (f.hazardMode) {
+        var hMatcher = global.DexData && global.DexData.moveMatchesHazard;
+        if (typeof hMatcher === 'function' && !hMatcher(entry, f.hazardMode)) return false;
+      }
       return true;
     });
   }
@@ -296,6 +302,11 @@
       var info = map[id];
       chips.push({ key: 'ability:' + id, label: info ? info.name : id });
     });
+        if (f.hazardMode) {
+      var hMap = (global.DexData && global.DexData.HAZARD_MOVE_FILTERS) || {};
+      var hInfo = hMap[f.hazardMode];
+      chips.push({ key: 'hazardMode', label: hInfo ? hInfo.name : f.hazardMode });
+    }
     return chips;
   }
 
@@ -334,6 +345,7 @@
       var ability = key.slice(8);
       next.abilities = next.abilities.filter(function (item) { return item !== ability; });
     }
+    else if (key === 'hazardMode') next.hazardMode = '';
     return next;
   }
 
